@@ -2337,34 +2337,85 @@ static void bookmark_toggle(App *a)
     log_msg("bookmark %s: spine %d byte %u", removed ? "removed" : "added", a->spine, from);
 }
 
-/* "Segnalibri": the list, choosing one goes there. Returns 1 if the page changed. */
+/* Removes the bookmark of this book at spine/pos from dati/segnalibri.tsv. */
+static void bookmark_remove(App *a, int spine, uint32_t pos)
+{
+    char path[700], tmp[720];
+    snprintf(path, sizeof path, "%s/segnalibri.tsv", a->data);
+    snprintf(tmp, sizeof tmp, "%s.nuovo", path);
+    FILE *in = fopen(path, "r"), *out = in ? fopen(tmp, "w") : NULL;
+    if (!out) {
+        if (in)
+            fclose(in);
+        return;
+    }
+    char line[2048];
+    size_t pl = strlen(a->entry->path);
+    int done = 0;
+    while (fgets(line, sizeof line, in)) {
+        int sp;
+        unsigned ps;
+        if (!done && strncmp(line, a->entry->path, pl) == 0 && line[pl] == '\t' &&
+            sscanf(line + pl + 1, "%d\t%u", &sp, &ps) == 2 && sp == spine && ps == pos) {
+            done = 1;
+            continue;
+        }
+        fputs(line, out);
+    }
+    fclose(in);
+    fclose(out);
+    rename(tmp, path);
+    log_msg("bookmark removed from the list: spine %d byte %u", spine, pos);
+}
+
+/* "Segnalibri" (Simone, 28 nov): the newest first; centre opens the small panel "Vai al segnalibro" /
+ * "Rimuovi segnalibro". Returns 1 if the page changed. */
 static int bookmarks_run(App *a)
 {
     Bookmark b[200];
-    int n = bookmarks_load(a, b, 200);
-    if (n > 200)
-        n = 200;
-    if (n == 0) {
-        message(a, "Nessun segnalibro", "Aggiungilo dal menu, sulla pagina che vuoi ritrovare.", REFRESH_PARTIAL);
-        input_wait(3000, NULL);
-        return 0;
+    int sel = 0, moved = 0;
+    for (;;) {
+        int n = bookmarks_load(a, b, 200);
+        if (n > 200)
+            n = 200;
+        if (n == 0) {
+            message(a, "Nessun segnalibro", "Aggiungilo dal menu, sulla pagina che vuoi ritrovare.", REFRESH_PARTIAL);
+            input_wait(3000, NULL);
+            return moved;
+        }
+        for (int i = 0; i < n / 2; i++) { /* the file is in the order they were added: newest first */
+            Bookmark t = b[i];
+            b[i] = b[n - 1 - i];
+            b[n - 1 - i] = t;
+        }
+        ListItem *items = xcalloc(n, sizeof(ListItem));
+        char (*vals)[24] = xcalloc(n, 24);
+        for (int i = 0; i < n; i++) {
+            snprintf(vals[i], 24, "pag. %d", b[i].page);
+            items[i].label = b[i].words[0] ? b[i].words : "Segnalibro";
+            items[i].value = vals[i];
+        }
+        int r = list_run(a, a->book->title, "Segnalibri", items, n, sel, NULL);
+        free(vals);
+        free(items);
+        if (r < 0)
+            return moved;
+        sel = r;
+        Row rows[2] = { { "Vai al segnalibro", "", ICON_ARROW }, { "Rimuovi segnalibro", "", ICON_NONE } };
+        int c = popup_run(a, rows, 2, 0);
+        if (c == 0) {
+            if (b[r].spine < a->book->nspine && load_chapter(a, b[r].spine, 1, b[r].pos) == 0) {
+                save_position(a);
+                moved = 1;
+            }
+            return moved;
+        }
+        if (c == 1) {
+            bookmark_remove(a, b[r].spine, b[r].pos);
+            if (sel >= n - 1)
+                sel = n - 2;
+        }
     }
-    ListItem *items = xcalloc(n, sizeof(ListItem));
-    char (*vals)[24] = xcalloc(n, 24);
-    for (int i = 0; i < n; i++) {
-        snprintf(vals[i], 24, "pag. %d", b[i].page);
-        items[i].label = b[i].words[0] ? b[i].words : "Segnalibro";
-        items[i].value = vals[i];
-    }
-    int r = list_run(a, a->book->title, "Segnalibri", items, n, 0, NULL);
-    int moved = 0;
-    if (r >= 0 && b[r].spine < a->book->nspine && load_chapter(a, b[r].spine, 1, b[r].pos) == 0) {
-        save_position(a);
-        moved = 1;
-    }
-    free(vals);
-    free(items);
-    return moved;
 }
 
 /* --------------------------------------------------------------- search */
@@ -2805,6 +2856,9 @@ static int reader_menu(App *a)
             snprintf(rows[M_PRINT].value, sizeof rows[M_PRINT].value, "%d", a->entry->print_pages);
         else
             rows[M_PRINT].value[0] = 0;
+        int has = page_has_bookmark(a); /* Simone, 28 nov: on a page with the bookmark, remove it */
+        rows[M_MARK].label = has ? "Rimuovi segnalibro" : "Aggiungi segnalibro";
+        rows[M_MARK].icon = has ? ICON_NONE : ICON_PLUS;
         int nb = bookmarks_load(a, NULL, 0);
         if (nb)
             snprintf(rows[M_MARKS].value, sizeof rows[M_MARKS].value, "%d", nb);

@@ -11,10 +11,10 @@ acquisisce il primo posto".
 ## Figma
 
 Nuove varianti di `Pannello menu` (nessuna tolta, quindi niente in Evoluzione):
-- `Libro con segnalibro` (146:3089): uguale a `Libro`, la prima riga è `Rimuovi segnalibro` con `−` a destra
+- `Libro con segnalibro` (146:3089): uguale a `Libro`, la prima riga è `Rimuovi segnalibro` con `–` (trattino medio U+2013: Plex Sans non ha il segno meno U+2212) a destra
   al posto di `Aggiungi segnalibro +`.
 - `Segnalibro` (146:3143): pannello piccolo 424 px (come la raccolta in Home) con `Vai al segnalibro ›`
-  (focus) e `Rimuovi segnalibro −`.
+  (focus) e `Rimuovi segnalibro –`.
 
 Nuove schermate nella colonna Lettura, dopo "02 · Lettura Segnalibro":
 - **02 · Lettura Menù · pagina con segnalibro** (146:3361): il menù Libro con `Rimuovi segnalibro`.

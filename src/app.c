@@ -444,14 +444,18 @@ static int panel_run(App *a, Row *rows, int n, int *selp, const char *footer_l, 
 /* Small "Pannello menu" in the middle of the screen, over the screen faded to 30% (frame
  * "00 Home Menù Raccolta"): 424 px wide, rows of 56 px. Returns the chosen row, -1 for Back. */
 #define POPUP_MAX 11
-static int popup_run(App *a, Row *rows, int n, int sel)
+static int popup_at(App *a, Row *rows, int n, int sel, int x, int y, int fade)
 {
     if (n > POPUP_MAX)
         n = POPUP_MAX;
-    for (size_t i = 0; i < (size_t)a->W * a->H; i++) /* the screen behind at 30% */
-        a->cv.px[i] = (uint8_t)(a->cv.px[i] * 30 / 100);
+    if (fade)
+        for (size_t i = 0; i < (size_t)a->W * a->H; i++) /* the screen behind at 30% */
+            a->cv.px[i] = (uint8_t)(a->cv.px[i] * 30 / 100);
     int w = 424, h = 16 + n * 56 + 16;
-    int x = (a->W - w) / 2, y = (a->H - h) / 2;
+    if (x < 0)
+        x = (a->W - w) / 2;
+    if (y < 0)
+        y = (a->H - h) / 2;
     canvas_fill(&a->cv, x, y, w, h, G_CARTA);
     canvas_frame(&a->cv, x - 1, y - 1, w + 2, h + 2, 1, G_GRAFITE); /* 1 px #222 outside, Simone v0.6.2 */
     int first = 1;
@@ -480,6 +484,11 @@ static int popup_run(App *a, Row *rows, int n, int sel)
                 return -1;
         }
     }
+}
+
+static int popup_run(App *a, Row *rows, int n, int sel)
+{
+    return popup_at(a, rows, n, sel, -1, -1, 1);
 }
 
 /* "Sei sicuro di voler archiviare?" (frame "00 Home Menù Archivio", v1.0.4): the small panel, 424 px
@@ -2216,12 +2225,14 @@ static int print_pages_run(App *a)
 
 /* ------------------------------------------------------------ bookmarks */
 
-/* dati/segnalibri.tsv: path, spine, byte, page, a few words of the page. */
+/* dati/segnalibri.tsv: path, spine, byte, page, a few words of the page and (since 28 nov) when it was
+ * added, in seconds since 1970 (0 for the older ones). */
 typedef struct {
     int spine;
     uint32_t pos;
     int page;
     char words[96];
+    long when;
 } Bookmark;
 
 static int bookmarks_load(App *a, Bookmark *out, int max)
@@ -2244,7 +2255,13 @@ static int bookmarks_load(App *a, Bookmark *out, int max)
         int off = 0;
         if (sscanf(t + 1, "%d\t%u\t%d\t%n", &b.spine, &b.pos, &b.page, &off) < 3)
             continue;
-        snprintf(b.words, sizeof b.words, "%s", off ? t + 1 + off : "");
+        char *w = off ? t + 1 + off : (char *)"";
+        char *wt = strchr(w, '\t');
+        if (wt) {
+            *wt = 0;
+            b.when = strtol(wt + 1, NULL, 10);
+        }
+        snprintf(b.words, sizeof b.words, "%s", w);
         b.words[strcspn(b.words, "\r\n")] = 0;
         if (out && n < max)
             out[n] = b;
@@ -2330,7 +2347,7 @@ static void bookmark_toggle(App *a)
         words_at(a->ch, from, words, sizeof words);
         int p, t;
         book_pages(a, &p, &t);
-        fprintf(out, "%s\t%d\t%u\t%d\t%s\n", a->entry->path, a->spine, from, p, words);
+        fprintf(out, "%s\t%d\t%u\t%d\t%s\t%ld\n", a->entry->path, a->spine, from, p, words, (long)time(NULL));
     }
     fclose(out);
     rename(tmp, path);
@@ -2368,53 +2385,145 @@ static void bookmark_remove(App *a, int spine, uint32_t pos)
     log_msg("bookmark removed from the list: spine %d byte %u", spine, pos);
 }
 
-/* "Segnalibri" (Simone, 28 nov): the newest first; centre opens the small panel "Vai al segnalibro" /
- * "Rimuovi segnalibro". Returns 1 if the page changed. */
+/* When the bookmark was added, as in the frame: "oggi, 11:40", "ieri, 22:15", "24 novembre". */
+static void bookmark_when(long when, char *out, size_t n)
+{
+    static const char *M[12] = { "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
+                                 "agosto", "settembre", "ottobre", "novembre", "dicembre" };
+    out[0] = 0;
+    if (when <= 0)
+        return;
+    time_t t = (time_t)when, now = time(NULL);
+    struct tm tm, tn;
+    localtime_r(&t, &tm);
+    localtime_r(&now, &tn);
+    long day = (long)tm.tm_year * 400 + tm.tm_yday, today = (long)tn.tm_year * 400 + tn.tm_yday;
+    if (day == today)
+        snprintf(out, n, "oggi, %02d:%02d", tm.tm_hour, tm.tm_min);
+    else if (day == today - 1 || (tn.tm_yday == 0 && tm.tm_year == tn.tm_year - 1 && tm.tm_mon == 11 && tm.tm_mday == 31))
+        snprintf(out, n, "ieri, %02d:%02d", tm.tm_hour, tm.tm_min);
+    else if (tm.tm_year == tn.tm_year)
+        snprintf(out, n, "%d %s", tm.tm_mday, M[tm.tm_mon]);
+    else
+        snprintf(out, n, "%d %s %d", tm.tm_mday, M[tm.tm_mon], tm.tm_year + 1900);
+}
+
+static void bm_hint(App *a, const char *hint)
+{
+    canvas_fill(&a->cv, 0, 742, a->W, 58, G_CARTA);
+    int hw = font_text_width(FACE_MONO, 14, hint);
+    font_draw_text(&a->cv, FACE_MONO, 14, (a->W - hw) / 2, ui_baseline(FACE_MONO, 14, 758, 18), hint, G_CENERE, 0);
+}
+
+/* "Segnalibro" row of frame 146:3431: 568 x 75 at x 16, "Pagina 212" (Medium 20) over the first words
+ * of the page (16), when on the right (16, Cenere; white in the focus). */
+#define BM_TOP 155
+#define BM_ROW 75
+#define BM_ROWS 7
+static void bookmark_row(App *a, const Bookmark *b, int y, int focus)
+{
+    Canvas *c = &a->cv;
+    uint8_t ink = focus ? G_CARTA : G_NERO;
+    canvas_fill(c, 16, y, 568, BM_ROW, focus ? G_NERO : G_CARTA);
+    char when[40], pg[32];
+    bookmark_when(b->when, when, sizeof when);
+    int ww = when[0] ? font_text_width(FACE_SANS, 16, when) : 0;
+    if (ww)
+        text_right(c, FACE_SANS, 16, 564, ui_baseline(FACE_SANS, 16, y + 27, 21), when, focus ? G_CARTA : G_CENERE);
+    int tw = 528 - (ww ? ww + 16 : 0);
+    snprintf(pg, sizeof pg, "Pagina %d", b->page);
+    font_draw_text(c, FACE_SANS_MEDIUM, 20, 36, ui_baseline(FACE_SANS_MEDIUM, 20, y + 12, 26), pg, ink, tw);
+    font_draw_text(c, FACE_SANS, 16, 36, ui_baseline(FACE_SANS, 16, y + 42, 21), b->words, ink, tw);
+}
+
+/* "Segnalibri" (Simone, 28 nov; Figma 146:3431-146:3891): the newest first; centre opens the small panel
+ * "Vai al segnalibro" / "Rimuovi segnalibro" (146:3582); after a removal the list stays open with the
+ * focus on the next row (146:3745); none: 146:3891. Returns 1 if the page changed. */
 static int bookmarks_run(App *a)
 {
     Bookmark b[200];
+    Canvas *c = &a->cv;
     int sel = 0, moved = 0;
     for (;;) {
         int n = bookmarks_load(a, b, 200);
         if (n > 200)
             n = 200;
-        if (n == 0) {
-            message(a, "Nessun segnalibro", "Aggiungilo dal menu, sulla pagina che vuoi ritrovare.", REFRESH_PARTIAL);
-            input_wait(3000, NULL);
-            return moved;
+        canvas_clear(c, G_CARTA);
+        ui_header(c, a->book->title, NULL, -1);
+        ui_title(c, 48, "Segnalibri");
+        if (n == 0) { /* "4 · nessuno" */
+            const char *m = "Nessun segnalibro";
+            int tw = font_text_width(FACE_SANS_MEDIUM, 24, m);
+            font_draw_text(c, FACE_SANS_MEDIUM, 24, (a->W - tw) / 2, ui_baseline(FACE_SANS_MEDIUM, 24, 390.5f, 31), m,
+                           G_NERO, 0);
+            text_centered_wrapped(c, FACE_SANS, 18, 434, 23, 536,
+                                  "Per aggiungerne uno, su una pagina premi Menu e scegli «Aggiungi segnalibro».", G_NERO);
+            bm_hint(a, "indietro per tornare al libro");
+            full(a, REFRESH_PARTIAL);
+            for (;;) {
+                Key k = wait_key(a, NULL);
+                if (k == K_BACK || k == K_SELECT || k == K_LEFT || k == K_HOME || k == K_MENU || k == K_TIMEOUT ||
+                    k == K_QUIT)
+                    return moved;
+            }
         }
         for (int i = 0; i < n / 2; i++) { /* the file is in the order they were added: newest first */
             Bookmark t = b[i];
             b[i] = b[n - 1 - i];
             b[n - 1 - i] = t;
         }
-        ListItem *items = xcalloc(n, sizeof(ListItem));
-        char (*vals)[24] = xcalloc(n, 24);
-        for (int i = 0; i < n; i++) {
-            snprintf(vals[i], 24, "pag. %d", b[i].page);
-            items[i].label = b[i].words[0] ? b[i].words : "Segnalibro";
-            items[i].value = vals[i];
+        if (sel >= n)
+            sel = n - 1;
+        char num[16];
+        snprintf(num, sizeof num, "%d", n);
+        text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, 83, 21), num, G_CENERE);
+        font_draw_text(c, FACE_SANS, 16, 32, ui_baseline(FACE_SANS, 16, 122, 21), "Dal più recente.", G_CENERE, 0);
+        int shown = -1, chosen = -1;
+        for (;;) {
+            int page = sel / BM_ROWS;
+            if (page != shown) {
+                canvas_fill(c, 0, BM_TOP, a->W, BM_ROWS * BM_ROW, G_CARTA);
+                for (int r = 0; r < BM_ROWS && page * BM_ROWS + r < n; r++)
+                    bookmark_row(a, &b[page * BM_ROWS + r], BM_TOP + r * BM_ROW, page * BM_ROWS + r == sel);
+                bm_hint(a, "centro per le opzioni, indietro per tornare al libro");
+                full(a, REFRESH_PARTIAL);
+                shown = page;
+            }
+            int old = sel;
+            Key k = wait_key(a, NULL);
+            if (k == K_UP)
+                sel = sel > 0 ? sel - 1 : n - 1;
+            else if (k == K_DOWN)
+                sel = sel < n - 1 ? sel + 1 : 0;
+            else if (k == K_NEXT)
+                sel = (page + 1) * BM_ROWS < n ? (page + 1) * BM_ROWS : sel;
+            else if (k == K_PREV)
+                sel = page > 0 ? (page - 1) * BM_ROWS : sel;
+            else if (k == K_SELECT || k == K_RIGHT) {
+                chosen = sel;
+                break;
+            } else if (k == K_BACK || k == K_LEFT || k == K_HOME || k == K_MENU || k == K_TIMEOUT || k == K_QUIT)
+                return moved;
+            if (sel != old && sel / BM_ROWS == old / BM_ROWS) {
+                int yo = BM_TOP + (old % BM_ROWS) * BM_ROW, ys = BM_TOP + (sel % BM_ROWS) * BM_ROW;
+                bookmark_row(a, &b[old], yo, 0);
+                bookmark_row(a, &b[sel], ys, 1);
+                display_update(c, (Rect){ 16, yo, 568, BM_ROW }, REFRESH_PARTIAL);
+                display_update(c, (Rect){ 16, ys, 568, BM_ROW }, REFRESH_PARTIAL);
+            }
         }
-        int r = list_run(a, a->book->title, "Segnalibri", items, n, sel, NULL);
-        free(vals);
-        free(items);
-        if (r < 0)
-            return moved;
-        sel = r;
-        Row rows[2] = { { "Vai al segnalibro", "", ICON_ARROW }, { "Rimuovi segnalibro", "", ICON_NONE } };
-        int c = popup_run(a, rows, 2, 0);
-        if (c == 0) {
-            if (b[r].spine < a->book->nspine && load_chapter(a, b[r].spine, 1, b[r].pos) == 0) {
+        bm_hint(a, "centro per scegliere, indietro per chiudere");
+        Row rows[2] = { { "Vai al segnalibro", "", ICON_ARROW }, { "Rimuovi segnalibro", "", ICON_MINUS } };
+        int ch = popup_at(a, rows, 2, 0, 88, 272, 0);
+        if (ch == 0) {
+            if (b[chosen].spine < a->book->nspine && load_chapter(a, b[chosen].spine, 1, b[chosen].pos) == 0) {
                 save_position(a);
                 moved = 1;
             }
             return moved;
         }
-        if (c == 1) {
-            bookmark_remove(a, b[r].spine, b[r].pos);
-            if (sel >= n - 1)
-                sel = n - 2;
-        }
+        if (ch == 1) /* the focus stays on the same place: the row that followed (or the one above) */
+            bookmark_remove(a, b[chosen].spine, b[chosen].pos);
     }
 }
 
@@ -2858,7 +2967,7 @@ static int reader_menu(App *a)
             rows[M_PRINT].value[0] = 0;
         int has = page_has_bookmark(a); /* Simone, 28 nov: on a page with the bookmark, remove it */
         rows[M_MARK].label = has ? "Rimuovi segnalibro" : "Aggiungi segnalibro";
-        rows[M_MARK].icon = has ? ICON_NONE : ICON_PLUS;
+        rows[M_MARK].icon = has ? ICON_MINUS : ICON_PLUS;
         int nb = bookmarks_load(a, NULL, 0);
         if (nb)
             snprintf(rows[M_MARKS].value, sizeof rows[M_MARKS].value, "%d", nb);

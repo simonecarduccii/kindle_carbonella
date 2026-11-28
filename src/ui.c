@@ -343,9 +343,10 @@ void ui_menu_row(Canvas *c, int x, int y, int w, const char *label, const char *
     if (icon == ICON_ARROW) {
         chevron(c, right - 4.44f, y + 28 - 4.24f, fg);
         right -= 5 + 16;
-    } else if (icon == ICON_PLUS) {
-        int pw = font_text_width(FACE_SANS, 16, "+");
-        font_draw_text(c, FACE_SANS, 16, right - pw, ui_baseline(FACE_SANS, 16, y + 18, 20), "+", fg, 0);
+    } else if (icon == ICON_PLUS || icon == ICON_MINUS) { /* "−" since 28 nov: "Rimuovi segnalibro" */
+        const char *g = icon == ICON_PLUS ? "+" : "\xe2\x80\x93";
+        int pw = font_text_width(FACE_SANS, 16, g);
+        font_draw_text(c, FACE_SANS, 16, right - pw, ui_baseline(FACE_SANS, 16, y + 18, 20), g, fg, 0);
         right -= pw + 16;
     }
     if (value && *value) {

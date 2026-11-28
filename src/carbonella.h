@@ -162,7 +162,7 @@ int font_draw_text(Canvas *c, Face f, int size, int x, int baseline, const char 
 extern int g_battery_pct; /* "Mostra percentuale batteria": the % next to the battery icon */
 extern int g_sim; /* simulator: fixed clock (21:40) and battery (100%), as in the Figma frames */
 
-typedef enum { ICON_NONE, ICON_ARROW, ICON_PLUS } MenuIcon;
+typedef enum { ICON_NONE, ICON_ARROW, ICON_PLUS, ICON_MINUS } MenuIcon;
 
 int ui_baseline(Face f, int size, float top, float lh);
 void ui_wifi_refresh(void);

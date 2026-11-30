@@ -313,9 +313,20 @@ typedef struct {
     char *print_edition;   /* "Einaudi 2011, ISBN …" from pagine_carta.tsv, "" if unknown */
 } LibEntry;
 
+/* A book of Simone's reading history (dati/storico.tsv), with or without its EPUB on the Kindle. */
+typedef struct {
+    char *title, *author, *publisher;
+    long long finished_at; /* when it was finished (local noon of that day), 0 = unknown */
+    int pages;             /* paper pages, 0 = unknown */
+    int rating;            /* 0..5, 0 = none */
+    LibEntry *book;        /* its EPUB in the library, NULL if not on the Kindle */
+} HistEntry;
+
 typedef struct {
     LibEntry *e;
     int n, cap;
+    HistEntry *hist; /* reading history, newest first */
+    int nhist;
 } Library;
 
 /* base_dir: where carbonella.conf and the shipped pagine_carta.tsv are (dati/pagine_carta.tsv wins). */

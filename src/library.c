@@ -8,6 +8,8 @@
  *   posizioni.tsv  last position, percentage and estimated pages of every book
  *   letture.tsv    reading sessions (start, end, pages): the base for the "Obiettivi" screen
  *   pagine_carta.tsv  (optional) pages of the paper edition, wins over the copy shipped with Carbonella
+ *   storico.tsv    (optional) books read before Carbonella: titolo, autore, editore, finito il
+ *                  (AAAA-MM-GG, or AAAA-MM, or AAAA), pagine, voto (0-5), ISBN
  */
 #include "carbonella.h"
 
@@ -329,6 +331,84 @@ int print_pages_set(const char *data_dir, LibEntry *e, int pages)
     return rc;
 }
 
+/* "2019-03-07", "2019-03" or "2019" -> local noon of that day (the 1st of the month, 1 January). */
+static long long parse_day(const char *s)
+{
+    int y = 0, m = 1, d = 1;
+    if (sscanf(s, "%d-%d-%d", &y, &m, &d) < 1 || y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31)
+        return 0;
+    struct tm tm = { .tm_year = y - 1900, .tm_mon = m - 1, .tm_mday = d, .tm_hour = 12, .tm_isdst = -1 };
+    return (long long)mktime(&tm);
+}
+
+static int cmp_hist(const void *a, const void *b)
+{
+    const HistEntry *x = a, *y = b;
+    if (x->finished_at != y->finished_at)
+        return x->finished_at > y->finished_at ? -1 : 1;
+    return strcasecmp(x->title, y->title);
+}
+
+/* Reading history: every line is a book Simone finished. A line whose EPUB is on the Kindle and was
+ * never opened in Carbonella becomes "read" (100%, last read = that day), so it goes among the "Libri
+ * letti" and counts in the goals of its year; books already opened keep their own state. */
+static void history_load(Library *lib, const char *data_dir)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/storico.tsv", data_dir);
+    char *data = read_file(path, NULL);
+    if (!data)
+        return;
+    int cap = 0, linked = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "\r")] = 0;
+        if (line[0] == '#' || !line[0])
+            continue;
+        char *f[7] = { 0 };
+        int nf = split_tsv(line, f, 7);
+        if (nf < 2 || !f[0][0])
+            continue;
+        if (lib->nhist == cap) {
+            cap = cap ? cap * 2 : 64;
+            lib->hist = xrealloc(lib->hist, cap * sizeof(HistEntry));
+        }
+        HistEntry *h = &lib->hist[lib->nhist++];
+        memset(h, 0, sizeof *h);
+        h->title = xstrdup(f[0]);
+        book_clean_title(h->title);
+        h->author = normalize_author(xstrdup(f[1]), "");
+        h->publisher = xstrdup(nf > 2 ? f[2] : "");
+        h->finished_at = nf > 3 ? parse_day(f[3]) : 0;
+        h->pages = nf > 4 ? atoi(f[4]) : 0;
+        h->rating = nf > 5 ? atoi(f[5]) : 0;
+        if (h->rating < 0 || h->rating > 5)
+            h->rating = 0;
+        char kt[256], ka[256];
+        match_key(h->title, kt, sizeof kt);
+        match_key(h->author, ka, sizeof ka);
+        for (int i = 0; i < lib->n && !h->book; i++) {
+            LibEntry *e = &lib->e[i];
+            char et[256], ea[256];
+            match_key(e->title, et, sizeof et);
+            match_key(e->author, ea, sizeof ea);
+            if (strcmp(kt, et) || (ka[0] && ea[0] && strcmp(ka, ea)))
+                continue;
+            h->book = e;
+            linked++;
+            if (e->percent < 0) {
+                e->percent = 100;
+                e->last_read = h->finished_at > 0 ? h->finished_at : 1; /* 1: read, date unknown */
+            }
+            if (!e->print_pages && h->pages > 0)
+                e->print_pages = h->pages;
+        }
+    }
+    free(data);
+    qsort(lib->hist, lib->nhist, sizeof(HistEntry), cmp_hist);
+    log_msg("library: reading history %d books, %d with their EPUB", lib->nhist, linked);
+}
+
 void library_scan(Library *lib, const char *books_dir, const char *data_dir, const char *base_dir)
 {
     double t0 = now_ms();
@@ -435,8 +515,16 @@ void library_scan(Library *lib, const char *books_dir, const char *data_dir, con
     print_pages_load(lib, path);
     snprintf(path, sizeof path, "%s/pagine_carta.tsv", data_dir);
     print_pages_load(lib, path);
+    history_load(lib, data_dir);
 
+    /* sorting moves the entries: remember which book each history line points to, by its path */
+    const char **hp = lib->nhist ? xcalloc(lib->nhist, sizeof(char *)) : NULL;
+    for (int i = 0; i < lib->nhist; i++)
+        hp[i] = lib->hist[i].book ? lib->hist[i].book->path : NULL;
     qsort(lib->e, lib->n, sizeof(LibEntry), cmp_entries);
+    for (int i = 0; i < lib->nhist; i++)
+        lib->hist[i].book = hp[i] ? library_find(lib, hp[i]) : NULL;
+    free(hp);
     log_msg("library: %d books (%d from cache, %d opened) in %.0f ms", lib->n, from_cache, opened, now_ms() - t0);
 }
 
@@ -484,6 +572,12 @@ void library_free(Library *lib)
         free(lib->e[i].publisher);
         free(lib->e[i].print_edition);
     }
+    for (int i = 0; i < lib->nhist; i++) {
+        free(lib->hist[i].title);
+        free(lib->hist[i].author);
+        free(lib->hist[i].publisher);
+    }
+    free(lib->hist);
     free(lib->e);
     memset(lib, 0, sizeof *lib);
 }

@@ -58,3 +58,22 @@ Simone ha incollato in chat il suo elenco dei libri letti dal 2021 al 2026. È d
 
 Prova: il file letto dal codice vero di `library.c` dà 65 libri, date giuste (anno = 1 gennaio di
 quell'anno), nessuna riga persa, AddressSanitizer pulito.
+
+### Aggiornamento: date esatte da Apple Books
+
+Poco dopo Simone ha mandato 16 screenshot della sezione "Finished" di Apple Books. Lo storico ora ha
+**71 libri, tutti con il giorno esatto** di fine lettura.
+
+- **Voti**: 8 libri hanno le stelle (Le intermittenze della morte 4, Diario di un seduttore 5, La scatola
+  dei ricordi 5, In vino veritas 5, Fattoria degli animali 4, Istruzioni per rendersi felici 4, Origine
+  della disuguaglianza 4, Cosa faresti se 5).
+- **Nomi completi**: Giulia Ottaviano, Laura Mancinelli, Carlo Porcedda, Mariachiara Marsella (non
+  Francesco). Massarenti è confermato Armando.
+- **Libri nuovi del 2026**: La morte della Pizia, 1984, La vita davanti a sé, Se i gatti scomparissero
+  dal mondo, Il nostro bisogno di consolazione, La nausea.
+- **Titoli**: presi da Apple Books e ripuliti (senza editore, parentesi, sottotitoli, anno), perché gli
+  EPUB che Simone caricherà avranno quei titoli: "Ricordi dal sottosuolo" (non "Memorie"), "Fattoria
+  degli animali", "Il linguaggio dell'arte romana", "Il cavaliere nero", "Maledetti architetti".
+- **Editore**: compilato solo dove si legge sulla copertina (Adelphi, Einaudi, Feltrinelli, Mondadori,
+  Bompiani), così la copertina usa il modello giusto. Gli altri restano vuoti.
+- **Escluso**: Storia moderna di Carlo Capra, che in Apple Books non è segnato come finito.

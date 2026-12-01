@@ -81,7 +81,40 @@ typedef struct {
     TextMark sel;             /* kind 0 = no selection */
     int caret_x, caret_top, caret_h; /* blinking cursor, caret_h 0 = none */
     const char *foot;         /* text of the footer instead of "12 di 684" */
+    /* books of the reading history without their EPUB (dati/storico.tsv, Simone 1 dic): entries with an
+     * empty path, finished, for "Libri letti" and the goals; not openable */
+    LibEntry *ghosts;
+    int nghosts;
 } App;
+
+static int is_ghost(const LibEntry *e) { return e && e->path && !e->path[0]; }
+
+/* library_scan, then the books of the history that are not on the Kindle as "ghost" entries */
+static void scan_library(App *a)
+{
+    library_scan(&a->lib, a->books, a->data, a->base);
+    free(a->ghosts);
+    a->ghosts = NULL;
+    a->nghosts = 0;
+    if (a->lib.nhist > 0)
+        a->ghosts = xcalloc(a->lib.nhist, sizeof(LibEntry));
+    for (int i = 0; i < a->lib.nhist; i++) {
+        const HistEntry *h = &a->lib.hist[i];
+        if (h->book)
+            continue;
+        LibEntry *g = &a->ghosts[a->nghosts++];
+        g->path = (char *)"";
+        g->title = h->title;
+        g->author = h->author;
+        g->publisher = h->publisher ? h->publisher : (char *)"";
+        g->print_edition = (char *)"";
+        g->percent = 100;
+        g->last_read = h->finished_at;
+        g->print_pages = h->pages;
+    }
+    if (a->nghosts)
+        log_msg("history: %d books read without their EPUB", a->nghosts);
+}
 
 typedef enum { GO_LIBRARY, GO_READER, GO_EXIT } Next;
 
@@ -1356,7 +1389,7 @@ static int receive_run(App *a)
                 receiving = 0;
                 total++;
                 result = 1;
-                library_scan(&a->lib, a->books, a->data, a->base);
+                scan_library(a);
                 char path[1024];
                 snprintf(path, sizeof path, "%s/%s", a->books, ev.name);
                 LibEntry *e = library_find(&a->lib, path);
@@ -1690,6 +1723,14 @@ static int books_read_this_year(App *a)
         if (e->percent < 100 || e->last_read <= 0)
             continue;
         time_t t = (time_t)e->last_read;
+        struct tm tm;
+        localtime_r(&t, &tm);
+        n += tm.tm_year == tn.tm_year;
+    }
+    for (int i = 0; i < a->nghosts; i++) { /* the history without EPUB counts too */
+        if (a->ghosts[i].last_read <= 0)
+            continue;
+        time_t t = (time_t)a->ghosts[i].last_read;
         struct tm tm;
         localtime_r(&t, &tm);
         n += tm.tm_year == tn.tm_year;
@@ -3175,7 +3216,7 @@ static LibEntry *clippings_entry(App *a)
 
 static int build_cells(App *a, const char *folder, int read_view, Cell **out)
 {
-    Cell *cells = xcalloc(a->lib.n + 2 + 64, sizeof(Cell)); /* + up to 64 empty collections */
+    Cell *cells = xcalloc(a->lib.n + a->nghosts + 2 + 64, sizeof(Cell)); /* + up to 64 empty collections */
     int n = 0;
     Cell read = { .kind = CELL_READ };
     snprintf(read.name, sizeof read.name, "Libri letti");
@@ -3222,6 +3263,13 @@ static int build_cells(App *a, const char *folder, int read_view, Cell **out)
         }
         cells[n++] = (Cell){ .kind = CELL_BOOK, .e = e, .recent = recent_of(e) };
     }
+    if (!folder) /* the history without EPUB: only among the books read */
+        for (int i = 0; i < a->nghosts; i++) {
+            if (read_view)
+                cells[n++] = (Cell){ .kind = CELL_BOOK, .e = &a->ghosts[i], .recent = recent_of(&a->ghosts[i]) };
+            else
+                pile_add(&read, &a->ghosts[i]);
+        }
     if (!folder && !read_view) { /* empty collections made with "Crea nuova raccolta" */
         char (*names)[128] = xcalloc(64, 128);
         int nc = collections(a, names, 64);
@@ -3925,6 +3973,8 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
         case K_PREV: sel = sel >= 6 ? sel - 6 : 0; break;
         case K_SELECT: {
             Cell *c = &cells[sel];
+            if (c->kind == CELL_BOOK && is_ghost(c->e))
+                continue; /* read, but its EPUB is not on the Kindle */
             if (c->kind == CELL_BOOK) {
                 g_selected = c->e;
                 result = GO_READER;
@@ -3962,7 +4012,7 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
             redraw = 1;
             continue;
         case K_MENU: {
-            int m = home_menu(a, cells[sel].kind == CELL_BOOK ? cells[sel].e : NULL, folder);
+            int m = home_menu(a, cells[sel].kind == CELL_BOOK && !is_ghost(cells[sel].e) ? cells[sel].e : NULL, folder);
             if (m == 4 && (g_selected = clippings_entry(a))) { /* "Mostra sottolineature" */
                 result = GO_READER;
                 goto out;
@@ -4236,7 +4286,7 @@ int main(int argc, char **argv)
         key_test(a);
     } else {
         Next next = GO_LIBRARY;
-        library_scan(&a->lib, a->books, a->data, a->base);
+        scan_library(a);
         if ((ultimo || settings_int(&a->cfg, "apri_ultimo", 0)) && a->lib.n > 0 && a->lib.e[0].percent >= 0 &&
             a->lib.e[0].percent < 100) {
             g_selected = &a->lib.e[0];
@@ -4248,7 +4298,7 @@ int main(int argc, char **argv)
                 LibEntry *focus = focus_path[0] ? library_find(&a->lib, focus_path) : NULL;
                 int r = grid_view(a, NULL, 0, focus);
                 if (r == GO_LIBRARY) { /* "Aggiorna" from the menu */
-                    library_scan(&a->lib, a->books, a->data, a->base);
+                    scan_library(a);
                     focus_path[0] = 0;
                 }
                 next = r < 0 ? GO_LIBRARY : (Next)r;
@@ -4258,7 +4308,7 @@ int main(int argc, char **argv)
                 next = run_reader(a);
                 a->entry = NULL;
                 if (next == GO_LIBRARY)
-                    library_scan(&a->lib, a->books, a->data, a->base); /* order by last read */
+                    scan_library(a); /* order by last read */
             } else
                 next = GO_LIBRARY;
         }
@@ -4268,6 +4318,7 @@ int main(int argc, char **argv)
     input_close();
     display_close();
     library_free(&a->lib);
+    free(a->ghosts);
     log_msg("bye");
     return 0;
 }

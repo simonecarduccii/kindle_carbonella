@@ -62,4 +62,12 @@ Commit: 22d3842, b641f31, merge 7544067 e del commit 782dcc7.
 
 ## Installazione sul Kindle
 
-Vedi sotto, aggiornato dopo l'installazione.
+1 dicembre, 14:52 (ora italiana): installato dal Mac di Simone (commit dc42ca3, `make ZIG=zig`, `make installa`,
+`make avvia`). Carbonella era aperta: chiusa con un segnale normale, ha salvato ed è uscita. Il log parte
+pulito (`Carbonella 1.2.0`, 9 libri, batteria in carica, icona Wi-Fi spenta), una sola copia in esecuzione.
+Il numero di versione resta 1.2.0: le versioni le fa il thread versioni, quando Simone lo chiede.
+
+Lo storico (`storico.tsv`, 71 libri) non è ancora sul Kindle: la copia in `dati/` è stata fermata dai
+permessi della sessione sul Mac, perché la regola era di non toccare `dati/`. Serve un ok scritto di Simone
+che nomini l'azione, oppure il comando da Terminale nella cartella del repo:
+`scp -O storico/storico.tsv kindle:/mnt/us/carbonella/dati/storico.tsv`.

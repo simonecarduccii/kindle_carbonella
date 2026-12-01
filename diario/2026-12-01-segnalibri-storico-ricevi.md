@@ -71,3 +71,8 @@ Lo storico (`storico.tsv`, 71 libri) non è ancora sul Kindle: la copia in `dati
 permessi della sessione sul Mac, perché la regola era di non toccare `dati/`. Serve un ok scritto di Simone
 che nomini l'azione, oppure il comando da Terminale nella cartella del repo:
 `scp -O storico/storico.tsv kindle:/mnt/us/carbonella/dati/storico.tsv`.
+
+14:54: con l'ok scritto di Simone ("sì, copia storico.tsv in dati") `storico.tsv` è stato copiato in
+`/mnt/us/carbonella/dati/` (4196 byte, nient'altro toccato in `dati/`). Carbonella è stata chiusa e
+riaperta, e il log dice `reading history 71 books, 2 with their EPUB` e `history: 69 books read without
+their EPUB`. Avvio senza errori.

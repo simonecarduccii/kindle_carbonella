@@ -317,6 +317,7 @@ typedef struct {
 typedef struct {
     char *title, *author, *publisher;
     long long finished_at; /* when it was finished (local noon of that day), 0 = unknown */
+    int finished_prec;     /* what the date says: 3 = day, 2 = month, 1 = year only, 0 = unknown */
     int pages;             /* paper pages, 0 = unknown */
     int rating;            /* 0..5, 0 = none */
     LibEntry *book;        /* its EPUB in the library, NULL if not on the Kindle */

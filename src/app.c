@@ -84,6 +84,7 @@ typedef struct {
     /* books of the reading history without their EPUB (dati/storico.tsv, Simone 1 dic): entries with an
      * empty path, finished, for "Libri letti" and the goals; not openable */
     LibEntry *ghosts;
+    const HistEntry **ghost_hist; /* the history line of each ghost (date, rating) */
     int nghosts;
 } App;
 
@@ -94,14 +95,19 @@ static void scan_library(App *a)
 {
     library_scan(&a->lib, a->books, a->data, a->base);
     free(a->ghosts);
+    free(a->ghost_hist);
     a->ghosts = NULL;
+    a->ghost_hist = NULL;
     a->nghosts = 0;
-    if (a->lib.nhist > 0)
+    if (a->lib.nhist > 0) {
         a->ghosts = xcalloc(a->lib.nhist, sizeof(LibEntry));
+        a->ghost_hist = xcalloc(a->lib.nhist, sizeof(HistEntry *));
+    }
     for (int i = 0; i < a->lib.nhist; i++) {
         const HistEntry *h = &a->lib.hist[i];
         if (h->book)
             continue;
+        a->ghost_hist[a->nghosts] = h;
         LibEntry *g = &a->ghosts[a->nghosts++];
         g->path = (char *)"";
         g->title = h->title;
@@ -3293,10 +3299,21 @@ static int build_cells(App *a, const char *folder, int read_view, Cell **out)
     return n;
 }
 
+/* "Libri letti" has its own layout since 1 Dec (148:4642): title and count, a grid 584 wide at x 8 with
+ * gaps of 20 from y 130, two rows, a footer. */
+static float g_x0 = G_X0, g_y0 = G_Y0, g_gx = G_GX, g_gy = G_GY;
+static void grid_geom(int read_view)
+{
+    g_x0 = read_view ? 8.0f : G_X0;
+    g_y0 = read_view ? 130.0f : G_Y0;
+    g_gx = read_view ? 20.0f : G_GX;
+    g_gy = read_view ? 20.0f : G_GY;
+}
+
 static void cell_pos(int i, int top_row, float *x, float *y)
 {
-    *x = G_X0 + (i % 3) * (G_CW + G_GX);
-    *y = G_Y0 + (i / 3 - top_row) * (G_CH + G_GY);
+    *x = g_x0 + (i % 3) * (G_CW + g_gx);
+    *y = g_y0 + (i / 3 - top_row) * (G_CH + g_gy);
 }
 
 static Rect cell_rect(int i, int top_row)
@@ -3371,6 +3388,20 @@ static void folder_binders(App *a, float x, float y)
 #undef BY
 }
 
+static void dashed2(Canvas *c, int x, int y, int w, int h, uint8_t ink)
+{
+    for (int i = 0; i < w; i += 10) {
+        int l = w - i < 6 ? w - i : 6;
+        canvas_fill(c, x + i, y, l, 2, ink);
+        canvas_fill(c, x + i, y + h - 2, l, 2, ink);
+    }
+    for (int i = 0; i < h; i += 10) {
+        int l = h - i < 6 ? h - i : 6;
+        canvas_fill(c, x, y + i, 2, l, ink);
+        canvas_fill(c, x + w - 2, y + i, 2, l, ink);
+    }
+}
+
 static void draw_cell(App *a, const Cell *c, float x, float y, int focus)
 {
     Canvas *cv = &a->cv;
@@ -3384,13 +3415,18 @@ static void draw_cell(App *a, const Cell *c, float x, float y, int focus)
         folder_binders(a, x, y);
     }
     canvas_noclip(cv);
+    int ghost = c->kind == CELL_BOOK && is_ghost(c->e);
     if (focus)
         canvas_frame(cv, (int)lrintf(x), (int)lrintf(y), (int)lrintf(G_CW), (int)lrintf(G_FRAME_H), 3, G_NERO);
+    else if (ghost) /* "Kindle=No" (148:3280): dashed 2 px, dashes 6 and gaps 4 */
+        dashed2(cv, (int)lrintf(x), (int)lrintf(y), (int)lrintf(G_CW), (int)lrintf(G_FRAME_H), G_NERO);
     if (c->kind == CELL_BOOK) {
         char left[16], right[32];
         int badge = 0;
         const LibEntry *e = c->e;
-        if (e->percent >= 100)
+        if (ghost)
+            snprintf(left, sizeof left, "Non sul Kindle");
+        else if (e->percent >= 100)
             snprintf(left, sizeof left, "Letto");
         else if (e->percent >= 0)
             snprintf(left, sizeof left, "%d%%", e->percent);
@@ -3408,9 +3444,30 @@ static void draw_cell(App *a, const Cell *c, float x, float y, int focus)
     }
 }
 
-static void draw_home(App *a, const char *title, const Cell *cells, int n, int sel, int top_row)
+static void grid_hint(App *a, const char *hint)
+{
+    canvas_fill(&a->cv, 0, 742, a->W, 58, G_CARTA);
+    int hw = font_text_width(FACE_MONO, 14, hint);
+    font_draw_text(&a->cv, FACE_MONO, 14, (a->W - hw) / 2, ui_baseline(FACE_MONO, 14, 758, 18), hint, G_CENERE, 0);
+}
+
+static void draw_home(App *a, const char *title, const Cell *cells, int n, int sel, int top_row, int read_view)
 {
     canvas_clear(&a->cv, G_CARTA);
+    if (read_view) { /* 148:4642 */
+        for (int i = top_row * 3; i < n && i < (top_row + 2) * 3; i++) {
+            float x, y;
+            cell_pos(i, top_row, &x, &y);
+            draw_cell(a, &cells[i], x, y, i == sel);
+        }
+        ui_header(&a->cv, a->name, NULL, -1);
+        ui_title(&a->cv, 48, "Libri letti");
+        char cnt[24];
+        snprintf(cnt, sizeof cnt, n == 1 ? "1 libro" : "%d libri", n);
+        text_right(&a->cv, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, 83, 21), cnt, G_CENERE);
+        grid_hint(a, "centro per aprire, indietro per tornare alla Home");
+        return;
+    }
     for (int i = top_row * 3; i < n && i < (top_row + 3) * 3; i++) {
         float x, y;
         cell_pos(i, top_row, &x, &y);
@@ -3916,6 +3973,103 @@ static int initial_sel(const Cell *cells, int n, const LibEntry *focus)
     return 0;
 }
 
+
+/* Rating star 20 x 20 (component "Stella" 148:3318): full or empty with a 1.5 px line. */
+static void star(Canvas *c, float x, float y, int full_)
+{
+    float p[22];
+    for (int i = 0; i < 10; i++) {
+        float r = i % 2 ? 4.2f : 9.5f, t = (float)(-M_PI / 2 + i * M_PI / 5);
+        p[2 * i] = x + 10 + r * cosf(t);
+        p[2 * i + 1] = y + 10.5f + r * sinf(t);
+    }
+    p[20] = p[0];
+    p[21] = p[1];
+    if (full_)
+        canvas_polygon(c, p, 10, G_NERO);
+    else
+        canvas_polyline(c, p, 11, 1.5f, G_NERO);
+}
+
+/* Centre on a book read that is not on the Kindle (148:4834): a card 504 wide at x 48, y 150, border 2,
+ * padding 24, gaps 16. Returns what receive_run says (1 = books came, 2 = exit), 0 = closed. */
+static int ghost_card(App *a, const LibEntry *e)
+{
+    static const char *M[12] = { "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
+                                 "agosto", "settembre", "ottobre", "novembre", "dicembre" };
+    const HistEntry *h = NULL;
+    for (int i = 0; i < a->nghosts; i++)
+        if (&a->ghosts[i] == e)
+            h = a->ghost_hist[i];
+    char date[64] = "", pages[32] = "";
+    if (h && h->finished_at > 0 && h->finished_prec > 0) {
+        time_t t = (time_t)h->finished_at;
+        struct tm tm;
+        localtime_r(&t, &tm);
+        if (h->finished_prec >= 3)
+            snprintf(date, sizeof date, "Letto il %d %s %d", tm.tm_mday, M[tm.tm_mon], tm.tm_year + 1900);
+        else if (h->finished_prec == 2)
+            snprintf(date, sizeof date, "Letto a %s %d", M[tm.tm_mon], tm.tm_year + 1900);
+        else
+            snprintf(date, sizeof date, "Letto nel %d", tm.tm_year + 1900);
+    }
+    if (e->print_pages > 0)
+        snprintf(pages, sizeof pages, e->print_pages == 1 ? "1 pagina" : "%d pagine", e->print_pages);
+    int rating = h ? h->rating : 0;
+    int dati = (date[0] ? 23 : 0) + (pages[0] ? 23 : 0) + (rating > 0 ? 20 : 0);
+    int lines = (date[0] != 0) + (pages[0] != 0) + (rating > 0);
+    if (lines > 1)
+        dati += (lines - 1) * 8;
+    int x = 48, y = 150, w = 504;
+    int hgt = 26 + 128 + (dati ? 16 + dati : 0) + 16 + 21 + 16 + 56 + 26;
+    Canvas *c = &a->cv;
+    canvas_fill(c, x, y, w, hgt, G_CARTA);
+    canvas_frame(c, x, y, w, hgt, 2, G_NERO);
+    int ix = x + 26, iy = y + 26;
+    cover_draw(c, ix, iy, 96, 128, e->title, e->author, e->publisher, 0);
+    canvas_frame(c, ix, iy, 96, 128, 2, G_NERO);
+    font_draw_text(c, FACE_SANS_MEDIUM, 24, ix + 116, ui_baseline(FACE_SANS_MEDIUM, 24, iy, 31), e->title, G_NERO, 336);
+    font_draw_text(c, FACE_SANS_MEDIUM, 18, ix + 116, ui_baseline(FACE_SANS_MEDIUM, 18, iy + 37, 23), e->author, G_NERO,
+                   336);
+    font_draw_text(c, FACE_SANS, 16, ix + 116, ui_baseline(FACE_SANS, 16, iy + 66, 21), e->publisher, G_CENERE, 336);
+    iy += 128;
+    if (dati) {
+        iy += 16;
+        if (date[0]) {
+            font_draw_text(c, FACE_SANS, 18, ix, ui_baseline(FACE_SANS, 18, iy, 23), date, G_NERO, 452);
+            iy += 23 + 8;
+        }
+        if (pages[0]) {
+            font_draw_text(c, FACE_SANS, 18, ix, ui_baseline(FACE_SANS, 18, iy, 23), pages, G_NERO, 452);
+            iy += 23 + 8;
+        }
+        if (rating > 0) {
+            for (int s = 0; s < 5; s++)
+                star(c, ix + s * 24, iy, s < rating);
+            iy += 20 + 8;
+        }
+        iy -= 8;
+    }
+    iy += 16;
+    font_draw_text(c, FACE_SANS, 16, ix, ui_baseline(FACE_SANS, 16, iy, 21), "Non è sul Kindle: caricalo con Ricevi libri.",
+                   G_NERO, 452);
+    iy += 21 + 16;
+    ui_menu_row(c, ix, iy, 452, "Ricevi libri", "", ICON_ARROW, 1);
+    grid_hint(a, "centro per Ricevi libri, indietro per chiudere");
+    full(a, REFRESH_PARTIAL);
+    for (;;) {
+        Key k = wait_key(a, NULL);
+        if (k == K_SELECT || k == K_RIGHT) {
+            int r = receive_run(a);
+            return r == 2 ? 2 : r == 1 ? 1 : 0;
+        }
+        if (k == K_BACK || k == K_LEFT || k == K_HOME || k == K_MENU)
+            return 0;
+        if (k == K_TIMEOUT || k == K_QUIT)
+            return 2;
+    }
+}
+
 /* One grid view. folder NULL and !read_view = Home. Returns GO_READER (g_selected set),
  * GO_LIBRARY (rescan), GO_EXIT, or -1 = back to the parent view. */
 static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
@@ -3927,6 +4081,7 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
     int top_row = sel / 3 > 0 ? sel / 3 - 1 : 0;
     int result = -1, redraw = 1, moves = 0;
     for (;;) {
+        grid_geom(read_view); /* a view opened from this one may have changed it */
         if (n == 0 && !folder && !read_view) {
             empty_home(a);
             Key k = wait_key(a, NULL);
@@ -3958,7 +4113,7 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
         if (n == 0)
             break;
         if (redraw) {
-            draw_home(a, title, cells, n, sel, top_row);
+            draw_home(a, title, cells, n, sel, top_row, read_view);
             full(a, redraw == 2 ? REFRESH_PARTIAL : REFRESH_FULL);
             redraw = 0;
         }
@@ -3973,8 +4128,15 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
         case K_PREV: sel = sel >= 6 ? sel - 6 : 0; break;
         case K_SELECT: {
             Cell *c = &cells[sel];
-            if (c->kind == CELL_BOOK && is_ghost(c->e))
-                continue; /* read, but its EPUB is not on the Kindle */
+            if (c->kind == CELL_BOOK && is_ghost(c->e)) { /* read, but its EPUB is not on the Kindle */
+                int r = ghost_card(a, c->e);
+                if (r == 1 || r == 2) {
+                    result = r == 1 ? GO_LIBRARY : GO_EXIT;
+                    goto out;
+                }
+                redraw = 2;
+                continue;
+            }
             if (c->kind == CELL_BOOK) {
                 g_selected = c->e;
                 result = GO_READER;
@@ -4319,6 +4481,7 @@ int main(int argc, char **argv)
     display_close();
     library_free(&a->lib);
     free(a->ghosts);
+    free(a->ghost_hist);
     log_msg("bye");
     return 0;
 }

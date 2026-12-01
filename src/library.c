@@ -332,11 +332,14 @@ int print_pages_set(const char *data_dir, LibEntry *e, int pages)
 }
 
 /* "2019-03-07", "2019-03" or "2019" -> local noon of that day (the 1st of the month, 1 January). */
-static long long parse_day(const char *s)
+static long long parse_day(const char *s, int *prec)
 {
     int y = 0, m = 1, d = 1;
-    if (sscanf(s, "%d-%d-%d", &y, &m, &d) < 1 || y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31)
+    int k = sscanf(s, "%d-%d-%d", &y, &m, &d);
+    *prec = 0;
+    if (k < 1 || y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31)
         return 0;
+    *prec = k;
     struct tm tm = { .tm_year = y - 1900, .tm_mon = m - 1, .tm_mday = d, .tm_hour = 12, .tm_isdst = -1 };
     return (long long)mktime(&tm);
 }
@@ -379,7 +382,8 @@ static void history_load(Library *lib, const char *data_dir)
         book_clean_title(h->title);
         h->author = normalize_author(xstrdup(f[1]), "");
         h->publisher = xstrdup(nf > 2 ? f[2] : "");
-        h->finished_at = nf > 3 ? parse_day(f[3]) : 0;
+        h->finished_prec = 0;
+        h->finished_at = nf > 3 ? parse_day(f[3], &h->finished_prec) : 0;
         h->pages = nf > 4 ? atoi(f[4]) : 0;
         h->rating = nf > 5 ? atoi(f[5]) : 0;
         if (h->rating < 0 || h->rating > 5)

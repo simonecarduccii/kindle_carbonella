@@ -27,11 +27,34 @@ All'avvio Carbonella legge lo storico e cerca ogni libro tra gli EPUB sul Kindle
   in "Libri letti" e conta negli Obiettivi del suo anno. La copertina viene dal modello del suo editore.
 - **EPUB già aperto in Carbonella**: resta com'è (non si cancella una lettura in corso).
 - **Pagine**: se il libro non ha già le pagine di carta, prende quelle dello storico.
-- **Libri dello storico senza EPUB**: restano nell'elenco `Library.hist` (con `book = NULL`). Come
-  mostrarli lo decide Simone (domanda aperta nel thread).
+- **Libri dello storico senza EPUB**: Simone ha scelto (30 nov) di vederli in "Libri letti" con la
+  copertina del modello editore, non apribili, ma contati negli Obiettivi. Il front end li mostra come
+  voci senza file (commit 22d3842), il design ha disegnato cornice tratteggiata e scheda
+  (`diario/2026-12-01-libri-letti-non-sul-kindle.md`).
 
 ## Prove
 
 Storico di prova con date intere e parziali, autore "Cognome, Nome", titolo con "(Adelphi)", una riga
 vuota e una rotta: tre libri letti, due collegati agli EPUB e passati a 100% con la data giusta, uno
 senza EPUB, righe rotte saltate. AddressSanitizer pulito.
+
+## 1 dicembre: l'archivio di Simone
+
+Simone ha incollato in chat il suo elenco dei libri letti dal 2021 al 2026. È diventato
+`storico/storico.tsv` (65 libri), da copiare sul Kindle in `/mnt/us/carbonella/dati/storico.tsv`.
+
+- **Date**: 20 libri hanno il giorno; gli altri 45 hanno solo l'anno ("data non specificata"), quindi
+  contano nel loro anno e nella pila stanno sotto quelli con il giorno.
+- **Autori e titoli invertiti**: "Il ragazzo dagli occhi neri — Mancinelli" è diventato titolo
+  "Il ragazzo dagli occhi neri", autore "Mancinelli".
+- **Correzione**: "Massimo Massarenti" è diventato "Armando Massarenti", autore di *Istruzioni per
+  rendersi felici* (Guanda).
+- **Solo cognome**: Ottaviano (*Coco Chanel*), Mancinelli, Porcedda (*Il cavaliere nero*): restano così
+  finché Simone non dà il nome.
+- **Editore, pagine, voto**: l'archivio non li ha, restano vuoti. Senza editore la copertina usa un
+  modello fisso scelto da titolo e autore (sempre lo stesso per lo stesso libro).
+- **EPUB**: nessuno dei libri ora sul Kindle è nello storico. Quando Simone carica un EPUB, si collega
+  da solo per titolo e autore.
+
+Prova: il file letto dal codice vero di `library.c` dà 65 libri, date giuste (anno = 1 gennaio di
+quell'anno), nessuna riga persa, AddressSanitizer pulito.

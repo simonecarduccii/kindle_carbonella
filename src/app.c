@@ -784,7 +784,7 @@ static void pagination_screen(App *a, int pct)
     const char *h = "indietro per annullare";
     w = font_text_width(FACE_MONO, 12, h);
     font_draw_text(c, FACE_MONO, 12, (a->W - w) / 2, ui_baseline(FACE_MONO, 12, 764, 15), h, G_GRAFITE, 0);
-    full(a, REFRESH_FULL);
+    full(a, pct == 0 ? REFRESH_FULL : REFRESH_PARTIAL); /* the first draw cleans, then text and bar only */
 }
 
 /* Paginates every chapter of the book (or takes the result from the cache) so that the total is exact. */

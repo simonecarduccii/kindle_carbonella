@@ -16,6 +16,7 @@
  *   Home                           Home; from the Home: back to the Kindle
  */
 #include "carbonella.h"
+#include <ctype.h>
 
 #include <math.h>
 #include <signal.h>
@@ -3649,43 +3650,97 @@ static void mark_finished(App *a, LibEntry *e)
 /* Home menu ("00 Home Menù", the instance in Simone's frame): texts, values and icons exactly as in
  * Figma. 'focus' is the book with the focus in the grid (NULL on a collection).
  * Returns 1 to read the library again, 2 to exit, 0 otherwise. */
-static int home_menu(App *a, LibEntry *focus, const char *folder)
+#define DESK_LIMIT 5 /* books Simone chooses; the sixth place is the "Libreria" binder (2 Dec) */
+enum { HM_LEGACY, HM_DESK, HM_LIBRARY };
+
+static int home_menu(App *a, LibEntry *focus, const char *folder, int mode)
 {
     int in_archive = folder && strcmp(folder, ARCHIVE_NAME) == 0;
-    /* order from Figma "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6) */
-    enum { H_NEWCOLL, H_ADDCOLL, H_FINISHED, H_ARCHIVE, H_GOAL, H_SORT, H_SETTINGS, H_N };
-    Row rows[H_N] = {
-        { "Crea nuova raccolta", "", ICON_PLUS },
-        { "Aggiungi alla raccolta", "", ICON_ARROW },
-        { "Salva come finito", "", ICON_ARROW },
-        { "Archivia libro", "", ICON_ARROW },
-        { "Obbiettivo giornaliero", "", ICON_NONE },
-        { "Ordina per", "", ICON_NONE },
-        { "Tutte le impostazioni", "", ICON_ARROW },
+    /* ids of the rows, in the order of the Figma panels "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6)
+     * and, since 2 Dec, "Libreria" 152:3524 and the Home with "Togli dalla scrivania" */
+    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_GOAL, R_SORT, R_SETTINGS };
+    static const int ORDER[3][9] = {
+        { R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_GOAL, R_SORT, R_SETTINGS, -1, -1 },
+        { R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_GOAL, R_SORT, R_SETTINGS, -1 },
+        { R_PUT, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_SETTINGS, -1, -1, -1 },
     };
-    if (in_archive) /* Simone: in the archive "Archivia libro" becomes "Togli dall'archivio" */
-        rows[H_ARCHIVE].label = "Togli dall’archivio";
-    char ver[48];
+    int ids[9], n = 0;
+    for (int i = 0; i < 9 && ORDER[mode][i] >= 0; i++)
+        ids[n++] = ORDER[mode][i];
+    Row rows[9];
+    unsigned steppers = 0;
+    int is_sort = -1, is_goal = -1;
+    for (int i = 0; i < n; i++) {
+        switch (ids[i]) {
+        case R_PUT: rows[i] = (Row){ "Metti sulla scrivania", "", ICON_PLUS }; break;
+        case R_NEWCOLL: rows[i] = (Row){ "Crea nuova raccolta", "", ICON_PLUS }; break;
+        case R_ADDCOLL: rows[i] = (Row){ "Aggiungi alla raccolta", "", ICON_ARROW }; break;
+        case R_UNDESK: rows[i] = (Row){ "Togli dalla scrivania", "", ICON_MINUS }; break;
+        case R_FINISHED: rows[i] = (Row){ "Salva come finito", "", ICON_ARROW }; break;
+        case R_ARCHIVE:
+            rows[i] = (Row){ in_archive ? "Togli dall’archivio" : "Archivia libro", "", ICON_ARROW };
+            break; /* Simone: in the archive "Archivia libro" becomes "Togli dall'archivio" */
+        case R_GOAL:
+            rows[i] = (Row){ "Obbiettivo giornaliero", "", ICON_NONE };
+            is_goal = i;
+            steppers |= 1u << i;
+            break;
+        case R_SORT:
+            rows[i] = (Row){ "Ordina per", "", ICON_NONE };
+            is_sort = i;
+            steppers |= 1u << i;
+            break;
+        default: rows[i] = (Row){ "Tutte le impostazioni", "", ICON_ARROW }; break;
+        }
+    }
+    char ver[200];
     snprintf(ver, sizeof ver, "Carbonella %s", CARBONELLA_VERSION);
     int sel = 0, changed = 0;
     for (;;) {
-        snprintf(rows[H_SORT].value, sizeof rows[H_SORT].value, "%s", SORTS[a->sort]);
-        snprintf(rows[H_GOAL].value, sizeof rows[H_GOAL].value, "%d m", a->goal_min);
+        for (int i = 0; i < n; i++)
+            if (ids[i] == R_PUT) {
+                if (focus && focus->desk > 0) {
+                    rows[i].label = "Togli dalla scrivania";
+                    rows[i].icon = ICON_MINUS;
+                    rows[i].value[0] = 0;
+                } else {
+                    rows[i].label = "Metti sulla scrivania";
+                    rows[i].icon = ICON_PLUS;
+                    snprintf(rows[i].value, sizeof rows[i].value, "%d di %d", desk_count(&a->lib), DESK_LIMIT);
+                }
+            }
+        if (is_sort >= 0)
+            snprintf(rows[is_sort].value, sizeof rows[is_sort].value, "%s", SORTS[a->sort]);
+        if (is_goal >= 0)
+            snprintf(rows[is_goal].value, sizeof rows[is_goal].value, "%d m", a->goal_min);
         Key k = K_NONE;
-        int r = panel_run(a, rows, H_N, &sel, NULL, ver, NULL, 0, (1u << H_SORT) | (1u << H_GOAL), &k);
+        int r = panel_run(a, rows, n, &sel, NULL, ver, NULL, 0, steppers, &k);
         int dir = k == K_LEFT ? -1 : 1;
-        if (r == -2 || r == H_SORT || r == H_GOAL) { /* left/right, or centre = next value */
-            if (sel == H_SORT)
+        int rid = r >= 0 && r < n ? ids[r] : r;
+        if (r == -2 || rid == R_SORT || rid == R_GOAL) { /* left/right, or centre = next value */
+            if (ids[sel] == R_SORT)
                 sort_step(a, dir);
             else
                 goal_step(a, dir);
             save_prefs(a); /* the Home is drawn again when the menu closes */
             continue;
         }
-        switch (r) {
-        case H_NEWCOLL: return create_collection(a, NULL, 0) ? 1 : changed;
-        case H_ADDCOLL: return move_books(a, focus) ? 1 : changed;
-        case H_FINISHED:
+        switch (rid) {
+        case R_PUT:
+        case R_UNDESK:
+            if (!focus || is_ghost(focus)) {
+                message(a, "Scegli prima un libro", "Metti il riquadro su una copertina e riapri il menu.", REFRESH_PARTIAL);
+                input_wait(3000, NULL);
+                return changed;
+            }
+            if (focus->desk == 0 && desk_count(&a->lib) >= DESK_LIMIT) { /* 152:4019 */
+                snprintf(ver, sizeof ver, "La scrivania è piena: togli prima un libro.");
+                continue;
+            }
+            return desk_set(&a->lib, a->data, focus, focus->desk == 0) == 0 ? 1 : changed;
+        case R_NEWCOLL: return create_collection(a, NULL, 0) ? 1 : changed;
+        case R_ADDCOLL: return move_books(a, focus) ? 1 : changed;
+        case R_FINISHED:
             if (focus && focus->percent < 100) {
                 mark_finished(a, focus);
                 return 1;
@@ -3693,7 +3748,7 @@ static int home_menu(App *a, LibEntry *focus, const char *folder)
             message(a, "Scegli prima un libro", "Metti il riquadro su una copertina e riapri il menu.", REFRESH_PARTIAL);
             input_wait(3000, NULL);
             return changed;
-        case H_ARCHIVE:
+        case R_ARCHIVE:
             if (focus && in_archive)
                 return unarchive_book(a, focus) ? 1 : changed;
             if (focus) {
@@ -3704,9 +3759,9 @@ static int home_menu(App *a, LibEntry *focus, const char *folder)
             message(a, "Scegli prima un libro", "Metti il riquadro su una copertina e riapri il menu.", REFRESH_PARTIAL);
             input_wait(3000, NULL);
             return changed;
-        case H_SETTINGS: {
-            int r = settings_run(a);
-            return r == 2 ? 2 : r == 3 ? 3 : r == 4 ? 4 : r == 1 ? 1 : changed;
+        case R_SETTINGS: {
+            int r2 = settings_run(a);
+            return r2 == 2 ? 2 : r2 == 3 ? 3 : r2 == 4 ? 4 : r2 == 1 ? 1 : changed;
         }
         case PANEL_END: return k == K_HOME ? changed : 2;
         default: return changed;
@@ -3940,6 +3995,558 @@ static int ghost_card(App *a, const LibEntry *e)
     }
 }
 
+
+/* ------------------------------------------------ desk, shelf (Simone 2 Dec; Figma 13:7779, 152:3785, 152:3853) */
+
+/* A scrolling screen made of "items" (big cells of the desk, small covers of the shelves and of the books
+ * read) and "decorations" (titles, year and month headings). Content y is the screen y at scroll 0. */
+typedef struct {
+    int small;          /* 0 = big cell of the desk (Cell), 1 = small cover */
+    float x, y;         /* top left of the frame */
+    int w, h;           /* of the frame (the caption under the small ones is 21 px more) */
+    Cell big;
+    LibEntry *e;
+    char cap[48];
+    int reveal;         /* the screen scrolls to show this y with the item (its heading) */
+} SItem;
+
+typedef struct {
+    int type;           /* 0 title (28) + count, 1 year, 2 month, 3 subtitle */
+    float y;
+    char t1[64], t2[32];
+} Deco;
+
+typedef struct {
+    SItem *it;
+    int n, cap;
+    Deco *dc;
+    int nd, dcap;
+    int total;
+} SLayout;
+
+#define SM_W 122
+#define SM_H 163
+#define SM_CAP 21
+#define SM_PITCH 204
+
+static SItem *sl_item(SLayout *L)
+{
+    if (L->n == L->cap) {
+        L->cap = L->cap ? L->cap * 2 : 64;
+        L->it = xrealloc(L->it, (size_t)L->cap * sizeof(SItem));
+    }
+    SItem *i = &L->it[L->n++];
+    memset(i, 0, sizeof *i);
+    return i;
+}
+
+static Deco *sl_deco(SLayout *L, int type, float y, const char *t1, const char *t2)
+{
+    if (L->nd == L->dcap) {
+        L->dcap = L->dcap ? L->dcap * 2 : 64;
+        L->dc = xrealloc(L->dc, (size_t)L->dcap * sizeof(Deco));
+    }
+    Deco *d = &L->dc[L->nd++];
+    memset(d, 0, sizeof *d);
+    d->type = type;
+    d->y = y;
+    snprintf(d->t1, sizeof d->t1, "%s", t1 ? t1 : "");
+    snprintf(d->t2, sizeof d->t2, "%s", t2 ? t2 : "");
+    return d;
+}
+
+static void sl_free(SLayout *L)
+{
+    free(L->it);
+    free(L->dc);
+    memset(L, 0, sizeof *L);
+}
+
+/* "Calvino", "De Luca": what the shelf shows under a cover. */
+static void surname_display(const char *author, char *out, size_t n)
+{
+    out[0] = 0;
+    if (!author || !*author)
+        return;
+    const char *last = strrchr(author, ' ');
+    if (!last) {
+        snprintf(out, n, "%s", author);
+        return;
+    }
+    const char *w = last;
+    while (w > author && w[-1] != ' ')
+        w--;
+    static const char *PART[] = { "De", "Di", "Da", "Del", "Della", "Dal", "La", "Lo", "Van", "Von", "Le", "D'", NULL };
+    for (int i = 0; PART[i]; i++)
+        if ((size_t)(last - w) == strlen(PART[i]) && strncmp(w, PART[i], (size_t)(last - w)) == 0) {
+            snprintf(out, n, "%s", w);
+            return;
+        }
+    snprintf(out, n, "%s", last + 1);
+}
+
+static const char *MONTHS[12] = { "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
+                                  "agosto", "settembre", "ottobre", "novembre", "dicembre" };
+
+/* When a book was finished: what the history says about the day (3 day, 2 month, 1 year, 0 unknown). */
+static int finished_prec(App *a, const LibEntry *e)
+{
+    if (is_ghost(e)) {
+        long i = e - a->ghosts;
+        return i >= 0 && i < a->nghosts && a->ghost_hist[i] ? a->ghost_hist[i]->finished_prec : 0;
+    }
+    return e->last_read > 1 ? 3 : 0;
+}
+
+static int hidden_from_shelves(App *a, const LibEntry *e)
+{
+    char f[128];
+    if (is_ghost(e))
+        return 0;
+    folder_of(a, e, f, sizeof f);
+    return is_clippings(e) || strcmp(f, ARCHIVE_NAME) == 0;
+}
+
+static int cmp_read_recent(const void *x, const void *y)
+{
+    const LibEntry *a = *(LibEntry *const *)x, *b = *(LibEntry *const *)y;
+    if (a->last_read != b->last_read)
+        return a->last_read > b->last_read ? -1 : 1;
+    return strcasecmp(a->title ? a->title : "", b->title ? b->title : "");
+}
+
+/* Adds a row of small covers starting at (32 + col * 138, y): returns nothing, the caller tracks y. */
+static void sl_small(SLayout *L, LibEntry *e, int col, float y, const char *cap, int reveal)
+{
+    SItem *i = sl_item(L);
+    i->small = 1;
+    i->x = 32 + col * 138;
+    i->y = y;
+    i->w = SM_W;
+    i->h = SM_H;
+    i->e = e;
+    i->reveal = reveal;
+    snprintf(i->cap, sizeof i->cap, "%s", cap);
+}
+
+/* "Libri letti" under the desk (152:3785): from y0, year by year and month by month, the most recent first. */
+static void layout_read(App *a, SLayout *L, float y0)
+{
+    int nr = 0;
+    LibEntry **r = xcalloc(a->lib.n + a->nghosts + 1, sizeof *r);
+    for (int i = 0; i < a->lib.n; i++)
+        if (a->lib.e[i].percent >= 100 && !hidden_from_shelves(a, &a->lib.e[i]))
+            r[nr++] = &a->lib.e[i];
+    for (int i = 0; i < a->nghosts; i++)
+        r[nr++] = &a->ghosts[i];
+    qsort(r, nr, sizeof *r, cmp_read_recent);
+    char cnt[24];
+    snprintf(cnt, sizeof cnt, nr == 1 ? "1 libro" : "%d libri", nr);
+    sl_deco(L, 0, y0, "Libri letti", cnt);
+    float y = y0 + 74;
+    int cur_year = -2, cur_month = -2, col = 0;
+    float row_y = 0;
+    int first_in_year = 0;
+    for (int i = 0; i < nr; i++) {
+        const LibEntry *e = r[i];
+        int prec = finished_prec(a, e);
+        int year = -1, month = -1;
+        char cap[48] = "";
+        if (prec > 0 && e->last_read > 0) {
+            time_t t = (time_t)e->last_read;
+            struct tm tm;
+            localtime_r(&t, &tm);
+            year = tm.tm_year + 1900;
+            month = prec >= 2 ? tm.tm_mon : -1;
+            if (prec >= 3)
+                snprintf(cap, sizeof cap, "%d %s %d", tm.tm_mday, MONTHS[tm.tm_mon], year);
+            else if (prec == 2)
+                snprintf(cap, sizeof cap, "%s %d", MONTHS[tm.tm_mon], year);
+            else
+                snprintf(cap, sizeof cap, "%d", year);
+        }
+        int new_year = year != cur_year, new_group = new_year || month != cur_month;
+        int reveal = (int)row_y;
+        if (new_group) {
+            if (cur_year != -2)
+                y = row_y + SM_H + 6 + 15 + 16 - 16 + 16; /* after the captions of the last row */
+            else
+                y = y + 16 + 28; /* first heading, as in 152:3785 */
+            if (new_year) {
+                char ys[16];
+                if (year < 0)
+                    snprintf(ys, sizeof ys, "Senza data");
+                else
+                    snprintf(ys, sizeof ys, "%d", year);
+                first_in_year = 1;
+                sl_deco(L, 1, y, ys, "");
+                reveal = (int)y;
+                y += 36 + 2 + 16; /* text 30 + 6, line 2, 16 under the line */
+                cur_year = year;
+                cur_month = -2;
+            }
+            if (month != cur_month) {
+                if (month >= 0) {
+                    char ms[24];
+                    snprintf(ms, sizeof ms, "%s", MONTHS[month]);
+                    ms[0] = (char)toupper((unsigned char)ms[0]);
+                    sl_deco(L, 2, y, ms, "");
+                    if (!first_in_year)
+                        reveal = (int)y;
+                    y += 23 + 12;
+                } else if (!new_year && cur_month != -2) {
+                    sl_deco(L, 2, y, "Mese non indicato", "");
+                    reveal = (int)y;
+                    y += 23 + 12;
+                }
+                cur_month = month;
+            }
+            col = 0;
+            row_y = y;
+            first_in_year = 0;
+        } else if (col == 4) {
+            col = 0;
+            row_y += SM_PITCH;
+            reveal = (int)row_y;
+        }
+        sl_small(L, r[i], col, row_y, cap, new_group ? reveal : (int)row_y);
+        L->it[L->n - 1].reveal = col == 0 && !new_group ? (int)row_y : L->it[L->n - 1].reveal;
+        col++;
+    }
+    L->total = nr ? (int)(row_y + SM_H + 6 + 15 + 24) : (int)(y + 24);
+    free(r);
+}
+
+/* Home (13:7779): the "Libreria" binder and the books chosen, 3 columns of big cells, then "Libri letti". */
+static void layout_home(App *a, SLayout *L, int *nbooks)
+{
+    LibEntry *d[DESK_MAX];
+    int nd = desk_books(a, d);
+    if (nd > DESK_LIMIT)
+        nd = DESK_LIMIT;
+    int shelf = 0;
+    for (int i = 0; i < a->lib.n; i++)
+        shelf += !hidden_from_shelves(a, &a->lib.e[i]);
+    *nbooks = shelf;
+    for (int k = 0; k < nd + 1; k++) {
+        SItem *i = sl_item(L);
+        i->x = G_X0 + (k % 3) * (G_CW + G_GX);
+        i->y = G_Y0 + (k / 3) * (G_CH + G_GY);
+        i->w = (int)lrintf(G_CW);
+        i->h = (int)lrintf(G_FRAME_H);
+        if (k == 0) {
+            i->big = (Cell){ .kind = CELL_FOLDER, .count = shelf };
+            snprintf(i->big.name, sizeof i->big.name, "Libreria");
+        } else {
+            i->big = (Cell){ .kind = CELL_BOOK, .e = d[k - 1] };
+            i->e = d[k - 1];
+        }
+        i->reveal = 0;
+    }
+    int rows = (nd + 1 + 2) / 3;
+    layout_read(a, L, G_Y0 + rows * (G_CH + G_GY) + 12);
+}
+
+/* Libreria (152:3853): every book on the Kindle, small, by the surname of the author. */
+static void layout_shelf(App *a, SLayout *L)
+{
+    int nb = 0;
+    LibEntry **b = xcalloc(a->lib.n + 1, sizeof *b);
+    for (int i = 0; i < a->lib.n; i++)
+        if (!hidden_from_shelves(a, &a->lib.e[i]))
+            b[nb++] = &a->lib.e[i];
+    qsort(b, nb, sizeof *b, cmp_by_author);
+    char cnt[24];
+    snprintf(cnt, sizeof cnt, nb == 1 ? "1 libro" : "%d libri", nb);
+    sl_deco(L, 0, 48, "Libreria", cnt);
+    sl_deco(L, 3, 148, "Per cognome dell’autore.", "");
+    for (int i = 0; i < nb; i++) {
+        char cap[48];
+        surname_display(b[i]->author, cap, sizeof cap);
+        sl_small(L, b[i], i % 4, 185 + (i / 4) * SM_PITCH, cap, (i / 4) == 0 ? 0 : 185 + (i / 4) * SM_PITCH);
+    }
+    L->total = 185 + ((nb + 3) / 4) * SM_PITCH + 16;
+    free(b);
+}
+
+static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
+{
+    Canvas *c = &a->cv;
+    float y = it->y - scroll;
+    if (!it->small) {
+        draw_cell(a, &it->big, it->x, y, focus);
+        return;
+    }
+    int x = (int)lrintf(it->x), yy = (int)lrintf(y);
+    canvas_fill(c, x - 2, yy - 2, SM_W + 4, SM_H + SM_CAP + 6, G_CARTA);
+    canvas_noclip(c);
+    cover_draw(c, x + 4, yy + 4, 114, 155, it->e->title, it->e->author, it->e->publisher, 0);
+    if (focus)
+        canvas_frame(c, x, yy, SM_W, SM_H, 3, G_NERO);
+    else if (is_ghost(it->e))
+        dashed2(c, x, yy, SM_W, SM_H, G_NERO);
+    if (it->cap[0])
+        font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + SM_H + 6, 15), it->cap, G_NERO, SM_W + 8);
+}
+
+static void sl_draw_deco(App *a, const Deco *d, int scroll)
+{
+    Canvas *c = &a->cv;
+    int y = (int)lrintf(d->y) - scroll;
+    switch (d->type) {
+    case 0:
+        ui_title(c, y, d->t1);
+        text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, y + 35, 21), d->t2, G_CENERE);
+        break;
+    case 1:
+        font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, G_NERO, 536);
+        canvas_fill(c, 32, y + 36, 536, 2, G_NERO);
+        break;
+    case 2: font_draw_text(c, FACE_SANS_MEDIUM, 18, 32, ui_baseline(FACE_SANS_MEDIUM, 18, y, 23), d->t1, G_NERO, 536); break;
+    default: font_draw_text(c, FACE_SANS, 16, 32, ui_baseline(FACE_SANS, 16, y, 21), d->t1, G_CENERE, 536); break;
+    }
+}
+
+/* Redraws the visible part of the screen (header on top). */
+static void sl_draw(App *a, SLayout *L, int scroll, int sel, int home)
+{
+    canvas_clear(&a->cv, G_CARTA);
+    canvas_noclip(&a->cv);
+    for (int i = 0; i < L->nd; i++)
+        sl_draw_deco(a, &L->dc[i], scroll);
+    for (int i = 0; i < L->n; i++)
+        if (L->it[i].y - scroll < a->H && L->it[i].y + L->it[i].h + SM_CAP - scroll > 40)
+            sl_draw_item(a, &L->it[i], scroll, i == sel);
+    canvas_fill(&a->cv, 0, 0, a->W, 48, G_CARTA);
+    if (home)
+        home_header(a, NULL);
+    else
+        ui_header(&a->cv, a->name, NULL, -1);
+}
+
+/* The item above or below 'cur' (same column or the nearest one); -1 if none. */
+static int sl_vertical(const SLayout *L, int cur, int dir)
+{
+    float cy = L->it[cur].y, cx = L->it[cur].x;
+    float want = dir < 0 ? -1e9f : 1e9f;
+    for (int i = 0; i < L->n; i++) {
+        float y = L->it[i].y;
+        if (dir < 0 ? y < cy - 1 && y > want : y > cy + 1 && y < want)
+            want = y;
+    }
+    if (want < -1e8f || want > 1e8f)
+        return -1;
+    int best = -1;
+    float bd = 1e9f;
+    for (int i = 0; i < L->n; i++)
+        if (L->it[i].y == want && fabsf(L->it[i].x - cx) < bd) {
+            bd = fabsf(L->it[i].x - cx);
+            best = i;
+        }
+    return best;
+}
+
+static int sl_scroll_for(App *a, const SLayout *L, int sel, int scroll)
+{
+    const SItem *it = &L->it[sel];
+    int top = it->reveal - 52, bot = (int)it->y + it->h + SM_CAP - (a->H - 10);
+    if (it->reveal - scroll < 52)
+        scroll = top;
+    if ((int)it->y + it->h + (it->small ? SM_CAP : 20) - scroll > a->H - 10)
+        scroll = bot;
+    int max = L->total - a->H;
+    if (scroll > max)
+        scroll = max;
+    return scroll < 0 ? 0 : scroll;
+}
+
+static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus);
+/* Interactive part shared by the desk and the shelf. home: 1 desk, 0 shelf. */
+static int shelf_run(App *a, int home, LibEntry *focus);
+
+static int sl_index_of(const SLayout *L, const LibEntry *e, int home)
+{
+    for (int i = 0; i < L->n; i++)
+        if (L->it[i].e == e && (!home || !L->it[i].small || 1))
+            return i;
+    return -1;
+}
+
+static int shelf_run(App *a, int home, LibEntry *focus)
+{
+    int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0;
+    SLayout L = { 0 };
+    int mode_changed = 1;
+    for (;;) {
+        if (mode_changed) {
+            LibEntry *keep = focus;
+            if (L.n && !keep && sel >= 0 && sel < L.n)
+                keep = L.it[sel].e;
+            int was_big = L.n && sel < L.n && !L.it[sel].small && !L.it[sel].e;
+            sl_free(&L);
+            if (home)
+                layout_home(a, &L, &nbooks);
+            else
+                layout_shelf(a, &L);
+            sel = keep ? sl_index_of(&L, keep, home) : -1;
+            if (sel < 0)
+                sel = was_big || L.n < 2 || !home ? 0 : 1;
+            if (sel >= L.n)
+                sel = L.n ? L.n - 1 : 0;
+            focus = NULL;
+            scroll = L.n ? sl_scroll_for(a, &L, sel, 0) : 0;
+            redraw = 1;
+            mode_changed = 0;
+        }
+        if (L.n == 0) {
+            if (home) {
+                empty_home(a);
+            } else {
+                canvas_clear(&a->cv, G_CARTA);
+                ui_header(&a->cv, a->name, NULL, -1);
+                ui_title(&a->cv, 48, "Libreria");
+                full(a, REFRESH_FULL);
+            }
+            Key k = wait_key(a, NULL);
+            if (k == K_BACK && !home)
+                break;
+            if (k == K_HOME || k == K_TIMEOUT || k == K_QUIT) {
+                result = home ? GO_EXIT : -1;
+                break;
+            }
+            continue;
+        }
+        if (redraw) {
+            sl_draw(a, &L, scroll, sel, home);
+            full(a, redraw == 2 ? REFRESH_PARTIAL : REFRESH_FULL);
+            redraw = 0;
+        }
+        int raw, old = sel, old_scroll = scroll;
+        Key k = wait_key(a, &raw);
+        switch (k) {
+        case K_LEFT: sel = sel > 0 ? sel - 1 : sel; break;
+        case K_RIGHT: sel = sel < L.n - 1 ? sel + 1 : sel; break;
+        case K_UP: {
+            int t = sl_vertical(&L, sel, -1);
+            sel = t >= 0 ? t : sel;
+            break;
+        }
+        case K_DOWN: {
+            int t = sl_vertical(&L, sel, 1);
+            sel = t >= 0 ? t : sel;
+            break;
+        }
+        case K_NEXT:
+        case K_PREV: {
+            for (int s = 0; s < 3; s++) {
+                int t = sl_vertical(&L, sel, k == K_NEXT ? 1 : -1);
+                if (t >= 0)
+                    sel = t;
+            }
+            break;
+        }
+        case K_SELECT: {
+            SItem *it = &L.it[sel];
+            if (!it->small && !it->e) { /* the "Libreria" binder */
+                int r = shelf_run(a, 0, NULL);
+                if (r != -1) {
+                    result = r;
+                    goto out;
+                }
+                mode_changed = 1;
+                continue;
+            }
+            if (is_ghost(it->e)) {
+                int r = ghost_card(a, it->e);
+                if (r == 2) {
+                    result = GO_EXIT;
+                    goto out;
+                }
+                redraw = 2;
+                continue;
+            }
+            g_selected = it->e;
+            result = GO_READER;
+            goto out;
+        }
+        case K_KEYBOARD: { /* "Cerca un libro" */
+            LibEntry *e = book_search(a);
+            if (e) {
+                g_selected = e;
+                result = GO_READER;
+                goto out;
+            }
+            redraw = 1;
+            continue;
+        }
+        case K_BACK:
+            if (!home)
+                goto out;
+            break;
+        case K_HOME:
+            if (!home)
+                goto out;
+            if (confirm_exit(a)) {
+                result = GO_EXIT;
+                goto out;
+            }
+            redraw = 1;
+            continue;
+        case K_MENU: {
+            LibEntry *f = L.it[sel].e && !is_ghost(L.it[sel].e) ? L.it[sel].e : NULL;
+            int m = home_menu(a, f, NULL, home ? HM_DESK : HM_LIBRARY);
+            if (m == 4 && (g_selected = clippings_entry(a))) { /* "Mostra sottolineature" */
+                result = GO_READER;
+                goto out;
+            }
+            if (m == 3) { /* "Mostra archivio" */
+                int r = grid_view(a, ARCHIVE_NAME, 0, NULL);
+                result = r != -1 ? r : GO_LIBRARY;
+                goto out;
+            }
+            if (m == 1 && f) { /* a change that rescans the books: the caller reads the library again */
+                focus = f;
+            }
+            if (m == 2) {
+                result = GO_EXIT;
+                goto out;
+            }
+            if (m == 1 && !f) {
+                result = GO_LIBRARY;
+                goto out;
+            }
+            mode_changed = 1;
+            focus = f;
+            continue;
+        }
+        case K_TIMEOUT:
+        case K_QUIT: result = GO_EXIT; goto out;
+        default: break;
+        }
+        if (sel == old)
+            continue;
+        scroll = sl_scroll_for(a, &L, sel, scroll);
+        if (scroll != old_scroll) {
+            redraw = 2;
+            continue;
+        }
+        sl_draw_item(a, &L.it[old], scroll, 0);
+        sl_draw_item(a, &L.it[sel], scroll, 1);
+        if (++moves % 20 == 0)
+            full(a, REFRESH_FULL);
+        else
+            for (int w = 0; w < 2; w++) {
+                const SItem *it = &L.it[w ? sel : old];
+                int by = (int)lrintf(it->y - scroll) - 3;
+                display_update(&a->cv, (Rect){ (int)it->x - 3, by, it->w + 8, it->h + (it->small ? SM_CAP : 30) + 8 },
+                               REFRESH_PARTIAL);
+            }
+    }
+out:
+    sl_free(&L);
+    return result;
+}
+
 /* One grid view. folder NULL and !read_view = Home. Returns GO_READER (g_selected set),
  * GO_LIBRARY (rescan), GO_EXIT, or -1 = back to the parent view. */
 static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
@@ -3960,7 +4567,7 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
                 break;
             }
             if (k == K_MENU) {
-                int m = home_menu(a, NULL, NULL);
+                int m = home_menu(a, NULL, NULL, HM_LEGACY);
                 if (m == 4 && (g_selected = clippings_entry(a))) {
                     result = GO_READER;
                     break;
@@ -4044,7 +4651,7 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
             redraw = 1;
             continue;
         case K_MENU: {
-            int m = home_menu(a, cells[sel].kind == CELL_BOOK && !is_ghost(cells[sel].e) ? cells[sel].e : NULL, folder);
+            int m = home_menu(a, cells[sel].kind == CELL_BOOK && !is_ghost(cells[sel].e) ? cells[sel].e : NULL, folder, HM_LEGACY);
             if (m == 4 && (g_selected = clippings_entry(a))) { /* "Mostra sottolineature" */
                 result = GO_READER;
                 goto out;
@@ -4328,7 +4935,7 @@ int main(int argc, char **argv)
         while (next != GO_EXIT && !g_quit) {
             if (next == GO_LIBRARY) {
                 LibEntry *focus = focus_path[0] ? library_find(&a->lib, focus_path) : NULL;
-                int r = grid_view(a, NULL, 0, focus);
+                int r = shelf_run(a, 1, focus);
                 if (r == GO_LIBRARY) { /* "Aggiorna" from the menu */
                     scan_library(a);
                     focus_path[0] = 0;

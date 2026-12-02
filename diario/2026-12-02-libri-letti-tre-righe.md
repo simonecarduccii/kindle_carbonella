@@ -19,7 +19,10 @@ Tempo: circa 25 minuti (design).
   - Didascalia solo giorno e mese ("28 novembre"): l'anno è già nell'intestazione.
   - L'ultima riga finisce a y776: 24px di margine, nessuna riga tagliata.
 - **Scorrimento a pagine**: quando il cursore scende oltre l'ultima riga intera, la schermata cambia
-  tutta (le tre righe successive), con un solo aggiornamento pieno; mai uno scorrimento di poche righe.
+  tutta (le tre righe successive), ridisegnata una volta sola; mai uno scorrimento di poche righe.
+  Correzione delle 17:40 (front end d3ae145, dopo il fastidio di Simone): il cambio pagina usa
+  l'aggiornamento parziale, senza flash; il flash di pulizia nero/bianco solo ogni 8 cambi pagina.
+  Scritto anche nella nota Figma 163:3702 sopra la colonna 00 Home.
 - Evoluzione › Superati: la versione precedente, 162:3690.
 
 ![Libri letti con tre righe](img/2026-12-02-libri-letti-tre-righe.png)

@@ -1000,7 +1000,7 @@ static void draw_page(App *a)
             if (x - last_x < 6) /* tiny chapters: not on top of each other */
                 continue;
             last_x = x;
-            canvas_fill(&a->cv, x - 2, by + 5, 4, 4, G_NERO); /* 4 x 4 black, 2 px under the bar (Figma 167:3642) */
+            canvas_fill(&a->cv, x - 1, by - 2, 2, 7, G_CENERE); /* Simone, 2 Dec: tiny grey dashes over the line, not dots under it */
         }
     }
 }

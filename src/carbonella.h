@@ -270,31 +270,6 @@ typedef struct {
 TextPos layout_page(const LayoutParams *lp, const Chapter *ch, TextPos from, Canvas *c);
 void paginate(const LayoutParams *lp, const Chapter *ch, Pagination *out);
 int pagination_find(const Pagination *p, uint32_t pos); /* page that contains byte pos */
-
-/* The pages of the whole book, counted for real once and saved (dati/impaginazione.tsv), so "di N"
- * never changes while reading (Simone, 2 Dec 2026). Use:
- *   pagemap_open() when a book opens or the layout changes (1 = already known from the file);
- *   pagemap_set_chapter() after the reader paginates a chapter (saves that work);
- *   pagemap_step() between key presses until it returns 1 (paginates chapters for at most budget_ms);
- *   while complete == 0 keep the estimate; then first_page / total are exact. */
-typedef struct {
-    int nspine;
-    int *pages;       /* pages of every spine item, 0 = not counted yet */
-    int total, done;  /* pages counted so far, spine items counted */
-    int complete;     /* every spine item counted: total is the real number of pages */
-    char *path;
-    char sig[96];
-    long long size, mtime;
-    char data_dir[512];
-} PageMap;
-int pagemap_open(PageMap *pm, const Book *b, const LayoutParams *lp, const char *data_dir);
-int pagemap_step(PageMap *pm, Book *b, const LayoutParams *lp, double budget_ms);
-void pagemap_set_chapter(PageMap *pm, int spine, int pages);
-int pagemap_first_page(const PageMap *pm, int spine); /* 1-based page of the whole book */
-/* The last page of every chapter (table of contents, else spine items), in order, the end of the book
- * last: the dots of the reading bar. 0 while not complete. */
-int pagemap_chapter_ends(const PageMap *pm, const Book *b, int *out, int max);
-void pagemap_free(PageMap *pm);
 /* Highlighting (Simone, 18 nov). While a page is drawn, layout_words (if set) receives every word with
  * its box, and the byte ranges in layout_marks are drawn as a selection (white on #222) or as a saved
  * highlight (2 px underline). */

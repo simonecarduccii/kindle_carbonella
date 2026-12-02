@@ -34,3 +34,14 @@ descrizione del componente. Sostituisce le righine grigie 2×7 delle 18:00.
 ## Regola: aprire un libro finito
 Aprire un libro da Libri letti non lo toglie dai Libri letti e non lo rimette in Libreria né sulla
 scrivania: resta finito, con la sua data. Si può rileggere senza cambiare nulla.
+
+## Allineamento al codice (21:45, front end 854bfb2)
+Il front end ha implementato la data di fine in un altro modo, ora disegnato in Figma al posto del pannello:
+- Tasto **Aa** su un libro nei Libri letti apre il riquadro 175:4192 (schermata 172:4135), 424 di larghezza,
+  centrato, bordo 2px Inchiostro: titolo "Giorno in cui l'hai finito" Medium 20; tre campi 56 di altezza
+  (giorno 72, mese 152, anno 96, spazio 12, bordo 2px), quello attivo nero con testo bianco;
+  sinistra/destra cambiano campo, su/giù il valore; sotto "centro per salvare · indietro per annullare"
+  Mono 12 Grafite.
+- Il pannello con le righe Giorno/Mese/Anno va in Evoluzione › Superati (175:3677), mai implementato.
+- Dati (back end): libri con EPUB in posizioni.tsv (last_read), libri solo nello storico con date_fine_set.
+- Tacche capitoli: il codice le fa bianche 2×3 sulla barra, come il disegno di Simone.

@@ -75,3 +75,10 @@ sono un elenco senza file, da compilare piano piano.
 Prova (AddressSanitizer e UBSan puliti): righe complete, incomplete, vuote e con "Cognome, Nome";
 due libri collegati agli EPUB; aggiunta con un tab nel titolo (diventa spazio), aggiunta senza titolo
 rifiutata, rimozione e indice sbagliato.
+
+## Primo giro sul Kindle e nomi per FAT
+
+Il front end ha copiato 192 EPUB da Apple Books (198 in tutto sul Kindle, circa 784 MB liberi, nessun
+DRM). Uno non è passato: "Ettore Sottsass - Di chi sono le case vuote?.epub", perché il disco del
+Kindle è FAT e non accetta `? : * " < > | \` nei nomi. Ora lo script li toglie dal nome del file (i
+due punti diventano un trattino). Il titolo mostrato da Carbonella viene dall'EPUB, quindi il "?" resta.

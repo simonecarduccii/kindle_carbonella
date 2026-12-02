@@ -37,6 +37,11 @@ opf_field() {
         sed -e 's/&amp;/\&/g' -e "s/&apos;/'/g" -e 's/&quot;/"/g' -e 's/[\/:]/-/g' -e 's/^ *//' -e 's/ *$//'
 }
 
+# The Kindle's disk is FAT: no ? : * " < > | \ / in file names, nor a final dot or space.
+fat_name() {
+    printf '%s' "$1" | sed -e 's/[:\/]/-/g' -e 's/[?*"<>|]//g' -e 's/[. ]*$//' -e 's/  */ /g'
+}
+
 # "Cognome, Nome" -> "Nome Cognome"
 fix_author() {
     case "$1" in
@@ -58,6 +63,7 @@ export_dir() {
     author=$(fix_author "$(opf_field "$src/$opf" dc:creator)")
     [ -z "$title" ] && title=$(basename "$src" .epub)
     name="$title"; [ -n "$author" ] && name="$author - $title"
+    name=$(fat_name "$name")
     out="$DEST/$name.epub"
     if [ -e "$out" ]; then skipped=$((skipped + 1)); return; fi
     local tmp="$DEST/.carbonella-$$.epub"
@@ -80,7 +86,8 @@ for dir in "${SOURCES[@]}"; do
             export_dir "$book"
         elif [ -f "$book" ]; then
             if unzip -l "$book" 2>/dev/null | grep -q 'META-INF/sinf.xml'; then drm+=("$(basename "$book")"); continue; fi
-            if [ -e "$DEST/$(basename "$book")" ]; then skipped=$((skipped + 1)); else cp "$book" "$DEST/" && ok=$((ok + 1)) && echo "  + $(basename "$book")"; fi
+            b="$(fat_name "$(basename "$book" .epub)").epub"
+            if [ -e "$DEST/$b" ]; then skipped=$((skipped + 1)); else cp "$book" "$DEST/$b" && ok=$((ok + 1)) && echo "  + $b"; fi
         fi
     done < <(find "$dir" -maxdepth 2 -iname '*.epub' -print0)
 done

@@ -74,6 +74,7 @@ typedef struct {
     long long session_start;
     long long last_turn; /* last page turn of the session (reading time pauses after READ_IDLE_S) */
     int session_pages;
+    double fix_bpp; /* bytes per page FIXED for the book and layout, so the total pages never changes while reading */
     double cal_bytes, cal_pages; /* calibration of bytes per page, from the chapters paginated */
     int cal_last_spine;
     /* highlights (Simone, 18 nov): the saved ones of the open book, and the selection being made */
@@ -671,7 +672,20 @@ static double default_bpp(int size)
 
 static double bytes_per_page(App *a)
 {
+    if (a->fix_bpp > 0)
+        return a->fix_bpp;
     return a->cal_pages >= 4 ? a->cal_bytes / a->cal_pages : default_bpp(a->lp.size);
+}
+
+/* Fixes the bytes per page from what is known now (Simone, 2 Dec: the total changed while he read and he
+ * reached the end of "Mr Gwyn" without knowing). It stays the same until the layout changes. */
+static void fix_bytes_per_page(App *a, int use_saved)
+{
+    a->fix_bpp = 0;
+    if (use_saved && a->entry && a->entry->pages > 0 && a->book && a->book->total_size > 0)
+        a->fix_bpp = (double)a->book->total_size / a->entry->pages;
+    else
+        a->fix_bpp = a->cal_pages >= 4 ? a->cal_bytes / a->cal_pages : default_bpp(a->lp.size);
 }
 
 /* Page in the whole book and total pages: exact for the chapter on screen, estimated from the
@@ -679,15 +693,22 @@ static double bytes_per_page(App *a)
 static void book_pages(App *a, int *page, int *total)
 {
     double bpp = bytes_per_page(a);
-    uint64_t before = 0, after = 0;
+    uint64_t before = 0, all = 0;
+    for (int i = 0; i < a->book->nspine; i++)
+        all += a->book->spine_size[i];
     for (int i = 0; i < a->spine; i++)
         before += a->book->spine_size[i];
-    for (int i = a->spine + 1; i < a->book->nspine; i++)
-        after += a->book->spine_size[i];
-    int p = (int)(before / bpp + 0.5) + a->page + 1;
-    int t = p + (a->pg.n - a->page - 1) + (int)(after / bpp + 0.5);
+    int t = (int)(all / bpp + 0.5);
+    if (t < 1)
+        t = 1;
+    double in = a->pg.n > 0 ? (double)a->page / a->pg.n : 0.0;
+    int p = all ? (int)((before + in * a->book->spine_size[a->spine]) / all * t) + 1 : 1;
+    if (a->spine == a->book->nspine - 1 && a->pg.n > 0 && a->page == a->pg.n - 1)
+        p = t; /* the last page of the book is the last number */
+    if (p > t)
+        p = t;
     *page = p;
-    *total = t < p ? p : t;
+    *total = t;
 }
 
 static void save_position(App *a)
@@ -777,6 +798,23 @@ static void draw_page(App *a)
     ui_progress(&a->cv, a->lp.margin_x, a->W - 2 * a->lp.margin_x, a->H, NULL, a->foot ? a->foot : pos, NULL,
                 percent_of(a) / 100.0,
                 G_SMOG); /* track #999 since v0.6 */
+    /* Simone, 2 Dec: small dots on the bar where each chapter ends (the last one is the end of the book) */
+    if (a->book && a->book->nspine > 1 && a->book->total_size > 0) {
+        int bx = a->lp.margin_x, bw = a->W - 2 * a->lp.margin_x, by = a->H - 12;
+        uint64_t done = 0;
+        int last_x = -10;
+        for (int i = 0; i + 1 < a->book->nspine; i++) {
+            done += a->book->spine_size[i];
+            if (a->book->spine_size[i] == 0)
+                continue;
+            int x = bx + (int)lrint(bw * (double)done / a->book->total_size);
+            if (x - last_x < 6) /* tiny chapters: not on top of each other */
+                continue;
+            last_x = x;
+            canvas_disc(&a->cv, x, by + 1.5f, 4.0f, G_CARTA); /* white ring: readable on both parts of the bar */
+            canvas_disc(&a->cv, x, by + 1.5f, 2.5f, G_NERO);
+        }
+    }
 }
 
 static void render_page(App *a, RefreshKind kind)
@@ -883,6 +921,7 @@ static void relayout(App *a)
         a->cal_pages = a->pg.n;
         a->cal_last_spine = a->spine;
     }
+    fix_bytes_per_page(a, 0); /* a new layout, a new count: but fixed again until the next change */
 }
 
 static void change_size(App *a, int delta)
@@ -2010,16 +2049,11 @@ static uint64_t spine_bytes(App *a, int from, int to)
 static int spine_first_page(App *a, int s)
 {
     double bpp = bytes_per_page(a);
-    if (s <= a->spine)
-        return (int)(spine_bytes(a, 0, s) / bpp + 0.5) + 1;
-    return (int)(spine_bytes(a, 0, a->spine) / bpp + 0.5) + a->pg.n +
-           (int)(spine_bytes(a, a->spine + 1, s) / bpp + 0.5) + 1;
+    return (int)(spine_bytes(a, 0, s) / bpp + 0.5) + 1;
 }
 
 static int spine_pages(App *a, int s)
 {
-    if (s == a->spine)
-        return a->pg.n > 0 ? a->pg.n : 1;
     int n = (int)(a->book->spine_size[s] / bytes_per_page(a) + 0.5);
     return n > 0 ? n : 1;
 }
@@ -2027,10 +2061,12 @@ static int spine_pages(App *a, int s)
 /* Book page of byte 'pos' of the text of spine item s (text_len = length of that chapter text). */
 static int page_of_pos(App *a, int s, uint32_t pos, uint32_t text_len)
 {
-    if (s == a->spine && a->pg.n > 0)
-        return spine_first_page(a, s) + pagination_find(&a->pg, pos);
     int n = spine_pages(a, s);
-    int in = text_len ? (int)((double)pos / text_len * n) : 0;
+    int in;
+    if (s == a->spine && a->pg.n > 0)
+        in = (int)((double)pagination_find(&a->pg, pos) / a->pg.n * n);
+    else
+        in = text_len ? (int)((double)pos / text_len * n) : 0;
     return spine_first_page(a, s) + (in < n ? in : n - 1);
 }
 
@@ -2043,6 +2079,7 @@ static void goto_page(App *a, int p)
     if (s != a->spine && load_chapter(a, s, 0, 0) != 0)
         return;
     int in = p - spine_first_page(a, s); /* again: the chapter is now the open one */
+    in = (int)((double)in / spine_pages(a, s) * a->pg.n);
     if (in < 0)
         in = 0;
     if (in >= a->pg.n)
@@ -2901,6 +2938,7 @@ static Next run_reader(App *a)
         a->cal_bytes = (double)a->book->total_size / a->entry->pages * a->cal_pages;
     }
     a->cal_last_spine = -1;
+    a->fix_bpp = 0;
     int spine = a->entry->percent >= 0 ? a->entry->spine : 0;
     if (spine >= a->book->nspine)
         spine = 0;
@@ -2912,6 +2950,7 @@ static Next run_reader(App *a)
     /* skip empty chapters (cover pages with only an image) at the very beginning */
     while (a->entry->percent < 0 && a->ch->nblocks == 0 && a->spine + 1 < a->book->nspine)
         load_chapter(a, a->spine + 1, 0, 0);
+    fix_bytes_per_page(a, 1);
     highlights_load(a);
     a->session_start = a->last_turn = time(NULL);
     a->session_pages = 0;

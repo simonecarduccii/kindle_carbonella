@@ -1778,6 +1778,7 @@ typedef struct {
     const char *label;
 } KbKey;
 #define KB_NROWS 6
+static const char *kb_done_label = "Fatto"; /* "Avanti" in the first of two steps */
 static int kb_row(int r, int mode, KbKey *out)
 {
     /* mode: 0 lower, 1 one capital, 2 caps lock, 3 symbols */
@@ -1834,7 +1835,7 @@ static int kb_row(int r, int mode, KbKey *out)
         ADD(50, KK_CHAR, "-");
     } else {
         ADD(266, KK_CLEAR, "Cancella");
-        ADD(266, KK_DONE, "Fatto");
+        ADD(266, KK_DONE, kb_done_label);
     }
 #undef ADD
     return n;
@@ -4010,14 +4011,14 @@ typedef struct {
     Cell big;
     LibEntry *e;
     char cap[48];
-    int coll;           /* small cell of a collection (name in big.name) */
+    int coll;           /* 1 collection (name in big.name), 2 "Aggiungi", 3 paper book (index in big.count), 4/5 section tabs */
     int reveal;         /* the screen scrolls to show this y with the item (its heading) */
 } SItem;
 
 typedef struct {
     int type;           /* 0 title (28) + count, 1 year, 2 month, 3 subtitle */
     float y;
-    char t1[64], t2[32];
+    char t1[200], t2[32];
 } Deco;
 
 typedef struct {
@@ -4032,6 +4033,7 @@ typedef struct {
 #define SM_H 163
 #define SM_CAP 21
 #define SM_PITCH 204
+static int g_sect; /* Libreria: 0 Libreria Kindle, 1 Libri cartacei */
 
 static SItem *sl_item(SLayout *L)
 {
@@ -4251,9 +4253,56 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
     layout_read(a, L, G_Y0 + rows * (G_CH + G_GY) + 12);
 }
 
-/* Libreria (152:3853): every book on the Kindle, small, by the surname of the author. */
+/* The two sections of the Libreria (Figma 152:3853, 154:4034, 154:4137): "Sezioni" row under the title. */
+static void shelf_tabs(SLayout *L)
+{
+    static const char *T[2] = { "Libreria Kindle", "Libri cartacei" };
+    float x = 32;
+    for (int t = 0; t < 2; t++) {
+        SItem *i = sl_item(L);
+        i->coll = 4 + t;
+        i->x = x;
+        i->y = 148;
+        i->w = font_text_width(t == g_sect ? FACE_SANS_MEDIUM : FACE_SANS, 18, T[t]);
+        i->h = 32;
+        snprintf(i->cap, sizeof i->cap, "%s", T[t]);
+        x += i->w + 32;
+    }
+}
+
+static void layout_paper(App *a, SLayout *L)
+{
+    char cnt[24];
+    snprintf(cnt, sizeof cnt, a->lib.npaper == 1 ? "1 libro" : "%d libri", a->lib.npaper);
+    sl_deco(L, 0, 48, "Libreria", cnt);
+    shelf_tabs(L);
+    sl_small(L, NULL, 0, 185, "Aggiungi", 0);
+    L->it[L->n - 1].coll = 2;
+    for (int p = 0; p < a->lib.npaper; p++) {
+        int i = p + 1;
+        char cap[48];
+        surname_display(a->lib.paper[p].author, cap, sizeof cap);
+        sl_small(L, a->lib.paper[p].book, i % 4, 185 + (i / 4) * SM_PITCH, cap, (i / 4) == 0 ? 0 : 185 + (i / 4) * SM_PITCH);
+        SItem *it = &L->it[L->n - 1];
+        it->coll = 3;
+        it->big.count = p;
+    }
+    if (a->lib.npaper == 0) {
+        sl_deco(L, 4, 185 + SM_H + SM_CAP + 32, "Da compilare.", "");
+        sl_deco(L, 5, 185 + SM_H + SM_CAP + 32 + 40, "Qui vanno tutti i libri di carta che hai in casa. Aggiungili uno alla volta, con titolo e autore, quando li hai contati.", "");
+    }
+    L->total = 185 + ((a->lib.npaper + 1 + 3) / 4) * SM_PITCH + 16;
+    if (a->lib.npaper == 0)
+        L->total = 185 + SM_H + SM_CAP + 32 + 40 + 120;
+}
+
+/* Libreria Kindle: every book on the Kindle, small, by the surname of the author. */
 static void layout_shelf(App *a, SLayout *L)
 {
+    if (g_sect == 1) {
+        layout_paper(a, L);
+        return;
+    }
     int nb = 0;
     LibEntry **b = xcalloc(a->lib.n + 1, sizeof *b);
     for (int i = 0; i < a->lib.n; i++)
@@ -4263,7 +4312,7 @@ static void layout_shelf(App *a, SLayout *L)
     char cnt[24];
     snprintf(cnt, sizeof cnt, nb == 1 ? "1 libro" : "%d libri", nb);
     sl_deco(L, 0, 48, "Libreria", cnt);
-    sl_deco(L, 3, 148, "Per cognome dell’autore.", "");
+    shelf_tabs(L);
     /* collections first (152:3853 → 153:3260), alphabetical, then the books */
     char (*names)[128] = xcalloc(65, 128);
     int nc = collections(a, names, 64);
@@ -4296,20 +4345,44 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
 {
     Canvas *c = &a->cv;
     float y = it->y - scroll;
+    int x = (int)lrintf(it->x), yy = (int)lrintf(y);
+    if (it->coll >= 4) { /* section tab: the active one in SemiBold with a 3 px line */
+        int act = it->coll - 4 == g_sect;
+        Face f = act ? FACE_SANS_MEDIUM : FACE_SANS;
+        font_draw_text(c, f, 18, x, ui_baseline(f, 18, yy, 23), it->cap, act ? G_NERO : G_CENERE, 300);
+        if (act)
+            canvas_fill(c, x, yy + 29, it->w, 3, G_NERO);
+        return;
+    }
     if (!it->small) {
         draw_cell(a, &it->big, it->x, y, focus);
         return;
     }
-    int x = (int)lrintf(it->x), yy = (int)lrintf(y);
     canvas_fill(c, x - 2, yy - 2, SM_W + 4, SM_H + SM_CAP + 6, G_CARTA);
     canvas_noclip(c);
-    if (it->coll) {
+    if (it->coll == 2) { /* "Aggiungi": dashed frame and a + */
+        if (focus)
+            canvas_frame(c, x, yy, SM_W, SM_H, 3, G_NERO);
+        else
+            dashed2(c, x, yy, SM_W, SM_H, G_NERO);
+        int pw = font_text_width(FACE_SANS, 48, "+");
+        font_draw_text(c, FACE_SANS, 48, x + (SM_W - pw) / 2, ui_baseline(FACE_SANS, 48, yy + (SM_H - 60) / 2, 60), "+", G_NERO, 0);
+    } else if (it->coll == 3) { /* paper book */
+        const PaperEntry *p = &a->lib.paper[it->big.count];
+        cover_draw(c, x + 4, yy + 4, 114, 155, p->title, p->author, p->publisher, 0);
+        if (focus)
+            canvas_frame(c, x, yy, SM_W, SM_H, 3, G_NERO);
+        else
+            dashed2(c, x, yy, SM_W, SM_H, G_NERO);
+    } else if (it->coll) {
         canvas_clip(c, x, yy, SM_W, SM_H);
         folder_binders_sized(a, x + 4, yy + 4 + 1.5f, 114, 152);
         canvas_noclip(c);
     } else
         cover_draw(c, x + 4, yy + 4, 114, 155, it->e->title, it->e->author, it->e->publisher, 0);
-    if (focus)
+    if (it->coll == 2 || it->coll == 3) {
+        /* frame already drawn */
+    } else if (focus)
         canvas_frame(c, x, yy, SM_W, SM_H, 3, G_NERO);
     else if (!it->coll && is_ghost(it->e))
         dashed2(c, x, yy, SM_W, SM_H, G_NERO);
@@ -4331,6 +4404,27 @@ static void sl_draw_deco(App *a, const Deco *d, int scroll)
         canvas_fill(c, 32, y + 36, 536, 2, G_NERO);
         break;
     case 2: font_draw_text(c, FACE_SANS_MEDIUM, 18, 32, ui_baseline(FACE_SANS_MEDIUM, 18, y, 23), d->t1, G_NERO, 536); break;
+    case 4: font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, G_NERO, 536); break;
+    case 5: { /* paragraph, Regular 18 on 26 */
+        char line[200] = "";
+        int ln = 0;
+        const char *p = d->t1;
+        while (*p) {
+            const char *sp = strchr(p, ' ');
+            size_t wl = sp ? (size_t)(sp - p) : strlen(p);
+            char trial[200];
+            snprintf(trial, sizeof trial, "%s%s%.*s", line, *line ? " " : "", (int)wl, p);
+            if (*line && font_text_width(FACE_SANS, 18, trial) > 536) {
+                font_draw_text(c, FACE_SANS, 18, 32, ui_baseline(FACE_SANS, 18, y + ln * 26, 23), line, G_NERO, 536);
+                ln++;
+                snprintf(line, sizeof line, "%.*s", (int)wl, p);
+            } else
+                snprintf(line, sizeof line, "%s", trial);
+            p += wl + (sp ? 1 : 0);
+        }
+        font_draw_text(c, FACE_SANS, 18, 32, ui_baseline(FACE_SANS, 18, y + ln * 26, 23), line, G_NERO, 536);
+        break;
+    }
     default: font_draw_text(c, FACE_SANS, 16, 32, ui_baseline(FACE_SANS, 16, y, 21), d->t1, G_CENERE, 536); break;
     }
 }
@@ -4402,9 +4496,11 @@ static int sl_index_of(const SLayout *L, const LibEntry *e, int home)
 
 static int shelf_run(App *a, int home, LibEntry *focus)
 {
-    int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0;
+    int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0, want_tab = -1;
     SLayout L = { 0 };
     int mode_changed = 1;
+    if (!home)
+        g_sect = 0;
     for (;;) {
         if (mode_changed) {
             LibEntry *keep = focus;
@@ -4418,7 +4514,8 @@ static int shelf_run(App *a, int home, LibEntry *focus)
                 layout_shelf(a, &L);
             sel = keep ? sl_index_of(&L, keep, home) : -1;
             if (sel < 0)
-                sel = was_big || L.n < 2 || !home ? 0 : 1;
+                sel = !home ? (want_tab >= 0 ? want_tab : L.n > 2 ? 2 : 0) : was_big || L.n < 2 ? 0 : 1;
+            want_tab = -1;
             if (sel >= L.n)
                 sel = L.n ? L.n - 1 : 0;
             focus = NULL;
@@ -4475,6 +4572,29 @@ static int shelf_run(App *a, int home, LibEntry *focus)
         }
         case K_SELECT: {
             SItem *it = &L.it[sel];
+            if (it->coll >= 4) { /* the tab is already the section */
+                continue;
+            }
+            if (it->coll == 2) { /* "Aggiungi un cartaceo", in two steps */
+                char title[160] = "", author[160] = "";
+                kb_done_label = "Avanti";
+                int ok = keyboard_edit(a, a->name, "Aggiungi un cartaceo", NULL, "Passo 1 di 2. Scrivi il titolo.", 0, 0, title, sizeof title);
+                kb_done_label = "Fatto";
+                if (ok && *title)
+                    ok = keyboard_edit(a, a->name, "Aggiungi un cartaceo", NULL, "Passo 2 di 2. Scrivi l’autore: Nome Cognome.", 0, 0, author, sizeof author);
+                if (ok && *title) {
+                    if (paper_add(&a->lib, a->data, title, author, NULL, 0) != 0)
+                        message(a, "Non salvato", "Non riesco a scrivere l’elenco dei cartacei.", REFRESH_PARTIAL), input_wait(2500, NULL);
+                }
+                mode_changed = 1;
+                continue;
+            }
+            if (it->coll == 3) { /* paper book: remove it from the list */
+                if (confirm_popup(a, "Togliere dai cartacei?"))
+                    paper_remove(&a->lib, a->data, it->big.count);
+                mode_changed = 1;
+                continue;
+            }
             if (!it->small && !it->e) { /* the "Libreria" binder */
                 int r = shelf_run(a, 0, NULL);
                 if (r != -1) {
@@ -4559,6 +4679,13 @@ static int shelf_run(App *a, int home, LibEntry *focus)
         case K_TIMEOUT:
         case K_QUIT: result = GO_EXIT; goto out;
         default: break;
+        }
+        if (!home && L.it[sel].coll >= 4 && L.it[sel].coll - 4 != g_sect) { /* left/right on the tabs: the other section */
+            g_sect = L.it[sel].coll - 4;
+            want_tab = sel;
+            mode_changed = 1;
+            scroll = 0;
+            continue;
         }
         if (sel == old)
             continue;

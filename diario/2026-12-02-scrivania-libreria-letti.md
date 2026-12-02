@@ -13,3 +13,12 @@ Richiesta di Simone: la libreria intera sul Kindle, cinque o sei libri scelti su
 
 ## Da fare
 Installare sul Kindle (serve l'ok scritto di Simone) e copiare la libreria di Apple Books con `strumenti/libreria-apple-books.sh --kindle` (controllare prima lo spazio sul Mac).
+
+## Libreria in due sezioni (Figma 152:3853, 154:4034, 154:4137)
+- Sotto il titolo "Libreria" la riga "Sezioni": "Libreria Kindle" e "Libri cartacei". Si sale con su e si cambia sezione con sinistra/destra.
+- **Libreria Kindle**: raccolte e poi gli EPUB per cognome (come prima). Ogni EPUB caricato finisce qui.
+- **Libri cartacei**: cella "Aggiungi" tratteggiata e poi i libri (cornice tratteggiata, copertina da modello editore, cognome sotto). Vuota: "Da compilare." con la spiegazione. Dati in `dati/cartacei.tsv` (back end: `paper_add`, `paper_remove`).
+- **Aggiungi un cartaceo**: tastiera in due passi, titolo ("Avanti") e autore ("Fatto").
+- Non nel disegno: sul cartaceo il centro chiede "Togliere dai cartacei?", per poter correggere un errore.
+
+![Libri cartacei](img/2026-12-02-libri-cartacei.png)

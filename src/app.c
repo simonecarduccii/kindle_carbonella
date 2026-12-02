@@ -4592,61 +4592,66 @@ static void rpage_draw(App *a, const RList *R, int p, int sel)
 }
 
 /* The page of a year, 5 x 5. -1 back to the desk, or GO_*. Down from the last row: the year before. */
-/* Edit the day a book was finished (Libri letti, "Aa" key): day, month, year; up/down change the field,
- * left/right move, centre saves, back cancels. Returns 1 if the date was changed. */
+/* Panel of a book in Libri letti (Figma 172:4219): "Apri il libro", day, month, year of the finish date, "Salva la data".
+ * Up/down move between rows, left/right change the value, centre acts, back closes.
+ * Returns 0 closed, 1 date saved, 2 open the book. */
 static int date_edit(App *a, LibEntry *e)
 {
+    static const char *MN[12] = { "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
+                                  "agosto", "settembre", "ottobre", "novembre", "dicembre" };
+    static const int dm[12] = { 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
     time_t now = time(NULL);
-    struct tm cur;
+    struct tm cur, tm;
     localtime_r(&now, &cur);
-    struct tm tm = cur;
+    tm = cur;
     if (e->last_read > 1) {
         time_t t = (time_t)e->last_read;
         localtime_r(&t, &tm);
     }
-    int v[3] = { tm.tm_mday, tm.tm_mon + 1, tm.tm_year + 1900 }, f = 0;
-    int ymax = cur.tm_year + 1900;
+    int v[3] = { tm.tm_mday, tm.tm_mon + 1, tm.tm_year + 1900 }, row = 0;
+    static const char *LAB[5] = { "Apri il libro", "Giorno", "Mese", "Anno", "Salva la data" };
     for (;;) {
-        static const int dm[12] = { 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
         if (v[0] > dm[v[1] - 1])
             v[0] = dm[v[1] - 1];
         Canvas *c = &a->cv;
-        int x = 48, y = 250, w = 504, h = 250;
-        canvas_fill(c, x, y, w, h, G_CARTA);
-        canvas_frame(c, x, y, w, h, 2, G_NERO);
-        font_draw_text(c, FACE_SANS_MEDIUM, 24, x + 26, ui_baseline(FACE_SANS_MEDIUM, 24, y + 26, 31), "Giorno in cui l'hai finito",
-                       G_NERO, 452);
-        font_draw_text(c, FACE_SANS, 16, x + 26, ui_baseline(FACE_SANS, 16, y + 64, 21), e->title, G_CENERE, 452);
-        static const int fw[3] = { 80, 80, 140 };
-        int fx = x + 26;
-        for (int i = 0; i < 3; i++) {
-            char t[16];
-            snprintf(t, sizeof t, "%02d", v[i]);
-            if (i == 2)
-                snprintf(t, sizeof t, "%d", v[i]);
-            canvas_fill(c, fx, y + 104, fw[i], 56, i == f ? G_NERO : G_CARTA);
-            canvas_frame(c, fx, y + 104, fw[i], 56, 2, G_NERO);
-            int tw = font_text_width(FACE_SANS_MEDIUM, 28, t);
-            font_draw_text(c, FACE_SANS_MEDIUM, 28, fx + (fw[i] - tw) / 2, ui_baseline(FACE_SANS_MEDIUM, 28, y + 104 + 10, 36),
-                           t, i == f ? G_CARTA : G_NERO, 0);
-            fx += fw[i] + 20;
+        int h = 2 + 16 + 26 + 12 + 5 * 44 + 12 + 18 + 16, y = a->H - h;
+        canvas_fill(c, 0, y, a->W, h, G_CARTA);
+        canvas_fill(c, 0, y, a->W, 2, G_NERO);
+        char t[300];
+        snprintf(t, sizeof t, "%s · %s", e->title, e->author ? e->author : "");
+        font_draw_text(c, FACE_SANS_MEDIUM, 20, 16, ui_baseline(FACE_SANS_MEDIUM, 20, y + 18, 26), t, G_NERO, a->W - 32);
+        for (int i = 0; i < 5; i++) {
+            int ry = y + 2 + 16 + 26 + 12 + i * 44;
+            if (i == row)
+                canvas_fill(c, 16, ry, a->W - 32, 44, G_NERO);
+            uint8_t ink = i == row ? G_CARTA : G_NERO;
+            font_draw_text(c, FACE_SANS, 18, 28, ui_baseline(FACE_SANS, 18, ry + 10, 24), LAB[i], ink, 300);
+            char val[32] = "";
+            if (i == 1) snprintf(val, sizeof val, "‹  %d  ›", v[0]);
+            if (i == 2) snprintf(val, sizeof val, "‹  %s  ›", MN[v[1] - 1]);
+            if (i == 3) snprintf(val, sizeof val, "‹  %d  ›", v[2]);
+            if (i == 0 || i == 4)
+                snprintf(val, sizeof val, "›");
+            int tw = font_text_width(FACE_SANS, 18, val);
+            font_draw_text(c, FACE_SANS, 18, a->W - 28 - tw, ui_baseline(FACE_SANS, 18, ry + 10, 24), val, ink, 0);
         }
-        grid_hint(a, "centro per salvare · indietro per annullare");
+        font_draw_text(c, FACE_MONO, 12, 16, ui_baseline(FACE_MONO, 12, y + h - 16 - 14, 18),
+                       "sinistra e destra per cambiare, indietro per chiudere", G_GRAFITE, a->W - 32);
         full(a, REFRESH_PARTIAL);
         Key k = wait_key(a, NULL);
-        if (k == K_LEFT && f > 0)
-            f--;
-        else if (k == K_RIGHT && f < 2)
-            f++;
-        else if (k == K_UP || k == K_DOWN) {
-            int d = k == K_UP ? 1 : -1;
-            int lo = f == 2 ? 2000 : 1, hi = f == 0 ? dm[v[1] - 1] : f == 1 ? 12 : ymax;
+        if (k == K_UP && row > 0)
+            row--;
+        else if (k == K_DOWN && row < 4)
+            row++;
+        else if ((k == K_LEFT || k == K_RIGHT) && row >= 1 && row <= 3) {
+            int f = row - 1, d = k == K_RIGHT ? 1 : -1;
+            int lo = f == 2 ? 2000 : 1, hi = f == 0 ? dm[v[1] - 1] : f == 1 ? 12 : cur.tm_year + 1900;
             v[f] += d;
-            if (v[f] > hi)
-                v[f] = lo;
-            if (v[f] < lo)
-                v[f] = hi;
-        } else if (k == K_SELECT) {
+            if (v[f] > hi) v[f] = lo;
+            if (v[f] < lo) v[f] = hi;
+        } else if (k == K_SELECT && row == 0)
+            return 2;
+        else if (k == K_SELECT && row == 4) {
             struct tm n = { 0 };
             n.tm_mday = v[0];
             n.tm_mon = v[1] - 1;
@@ -4654,8 +4659,8 @@ static int date_edit(App *a, LibEntry *e)
             n.tm_hour = 12;
             n.tm_isdst = -1;
             long long when = (long long)mktime(&n);
+            e->last_read = when;
             if (is_ghost(e)) {
-                e->last_read = when;
                 for (int i = 0; i < a->nghosts; i++)
                     if (&a->ghosts[i] == e) {
                         HistEntry *hh = (HistEntry *)a->ghost_hist[i];
@@ -4663,15 +4668,11 @@ static int date_edit(App *a, LibEntry *e)
                         hh->finished_prec = 3;
                     }
                 date_fine_set(a, e, when);
-            } else {
-                e->last_read = when;
+            } else
                 library_save_positions(&a->lib, a->data);
-            }
             log_msg("finish date set: %s -> %04d-%02d-%02d", e->title, v[2], v[1], v[0]);
             return 1;
-        } else if (k == K_BACK || k == K_HOME || k == K_MENU)
-            return 0;
-        else if (k == K_TIMEOUT || k == K_QUIT)
+        } else if (k == K_BACK || k == K_HOME || k == K_MENU || k == K_TIMEOUT || k == K_QUIT)
             return 0;
     }
 }
@@ -4734,22 +4735,22 @@ static int read_run(App *a, int p)
             break;
         case K_SELECT: {
             LibEntry *e = R.b[pg->start + sel];
-            if (is_ghost(e)) {
-                int r = ghost_card(a, e);
-                if (r == 2) {
-                    result = GO_EXIT;
-                    goto out;
+            int r = date_edit(a, e);
+            if (r == 2) {
+                if (is_ghost(e)) {
+                    int g = ghost_card(a, e);
+                    if (g == 2) {
+                        result = GO_EXIT;
+                        goto out;
+                    }
+                    redraw = 2;
+                    continue;
                 }
-                redraw = 2;
-                continue;
+                g_selected = e;
+                result = GO_READER;
+                goto out;
             }
-            g_selected = e;
-            result = GO_READER;
-            goto out;
-        }
-        case K_KEYBOARD: {
-            LibEntry *e = R.b[pg->start + sel];
-            if (date_edit(a, e)) { /* the order and the year may change: the list is built again */
+            if (r == 1) {
                 char tt[200];
                 snprintf(tt, sizeof tt, "%s", e->title);
                 rlist_free(&R);

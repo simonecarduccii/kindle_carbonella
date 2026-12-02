@@ -8,6 +8,7 @@
  *   posizioni.tsv  last position, percentage and estimated pages of every book
  *   letture.tsv    reading sessions (start, end, pages): the base for the "Obiettivi" screen
  *   pagine_carta.tsv  (optional) pages of the paper edition, wins over the copy shipped with Carbonella
+ *   scrivania.tsv  (optional) the books in evidence on the Home, in order: titolo, autore
  *   storico.tsv    (optional) books read before Carbonella: titolo, autore, editore, finito il
  *                  (AAAA-MM-GG, or AAAA-MM, or AAAA), pagine, voto (0-5), ISBN
  */
@@ -331,6 +332,164 @@ int print_pages_set(const char *data_dir, LibEntry *e, int pages)
     return rc;
 }
 
+/* ------------------------------------------------------ sort by surname */
+
+/* Words that belong to the surname when they come right before it: "Andrea De Carlo",
+ * "Ludwig van Beethoven", "Simone de Beauvoir". */
+static int surname_particle(const char *w)
+{
+    static const char *const P[] = { "de", "di", "da", "del", "della", "dalla", "dei", "degli", "van",
+                                     "von", "der", "den", "du", "des", "le", "la", "lo", "mac", "st" };
+    char k[32];
+    match_key(w, k, sizeof k);
+    for (size_t i = 0; i < sizeof P / sizeof *P; i++)
+        if (!strcmp(k, P[i]))
+            return 1;
+    return 0;
+}
+
+char *author_sort_key(const char *author, const char *title, char *out, size_t n)
+{
+    char buf[512], *w[32];
+    int nw = 0;
+    snprintf(buf, sizeof buf, "%s", author ? author : "");
+    for (char *p = buf; *p && nw < 32;) {
+        while (*p == ' ' || *p == '.' || *p == ',')
+            *p++ = 0;
+        if (!*p)
+            break;
+        w[nw++] = p;
+        while (*p && *p != ' ' && *p != '.' && *p != ',')
+            p++;
+    }
+    out[0] = 0;
+    size_t j = 0;
+    char k[256];
+    if (nw > 0) {
+        int s = nw - 1; /* the surname starts here; at least one word stays the first name */
+        while (s > 1 && surname_particle(w[s - 1]))
+            s--;
+        for (int i = s; i < nw; i++) {
+            match_key(w[i], k, sizeof k);
+            j += snprintf(out + j, j < n ? n - j : 0, "%s", k);
+        }
+        for (int i = 0; i < s; i++) {
+            match_key(w[i], k, sizeof k);
+            j += snprintf(out + j, j < n ? n - j : 0, " %s", k);
+        }
+    }
+    match_key(title ? title : "", k, sizeof k);
+    snprintf(out + (j < n ? j : n - 1), j < n ? n - j : 1, "%s%s", nw ? " " : "", k);
+    return out;
+}
+
+/* ------------------------------------------------------------ scrivania */
+
+static void desk_load(Library *lib, const char *data_dir)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/scrivania.tsv", data_dir);
+    char *data = read_file(path, NULL);
+    if (!data)
+        return;
+    int place = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line && place < DESK_MAX; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "\r")] = 0;
+        if (line[0] == '#' || !line[0])
+            continue;
+        char *f[2] = { 0 };
+        if (split_tsv(line, f, 2) < 1)
+            continue;
+        char kt[256], ka[256];
+        match_key(f[0], kt, sizeof kt);
+        match_key(f[1] ? f[1] : "", ka, sizeof ka);
+        for (int i = 0; i < lib->n; i++) {
+            LibEntry *e = &lib->e[i];
+            if (e->desk)
+                continue;
+            char et[256], ea[256];
+            match_key(e->title, et, sizeof et);
+            match_key(e->author, ea, sizeof ea);
+            if (!strcmp(kt, et) && (!ka[0] || !strcmp(ka, ea))) {
+                e->desk = ++place;
+                break;
+            }
+        }
+    }
+    free(data);
+    log_msg("library: %d books on the desk", place);
+}
+
+int desk_count(const Library *lib)
+{
+    int c = 0;
+    for (int i = 0; i < lib->n; i++)
+        c += lib->e[i].desk > 0;
+    return c;
+}
+
+/* Places 1..count with no gaps, then the file. A book no longer on the Kindle leaves the desk. */
+static int desk_save(Library *lib, const char *data_dir)
+{
+    LibEntry *by[DESK_MAX + 1] = { 0 };
+    for (int i = 0; i < lib->n; i++)
+        if (lib->e[i].desk > 0 && lib->e[i].desk <= DESK_MAX && !by[lib->e[i].desk])
+            by[lib->e[i].desk] = &lib->e[i];
+        else
+            lib->e[i].desk = 0;
+    size_t cap = 256, n = 0;
+    for (int p = 1; p <= DESK_MAX; p++)
+        if (by[p])
+            cap += strlen(by[p]->title) + strlen(by[p]->author) + 4;
+    char *buf = xmalloc(cap);
+    n += snprintf(buf, cap, "# Scrivania: i libri in evidenza sulla Home, in ordine. titolo<TAB>autore\n");
+    int place = 0;
+    for (int p = 1; p <= DESK_MAX; p++)
+        if (by[p]) {
+            by[p]->desk = ++place;
+            n += snprintf(buf + n, cap - n, "%s\t%s\n", by[p]->title, by[p]->author);
+        }
+    char path[1024];
+    snprintf(path, sizeof path, "%s/scrivania.tsv", data_dir);
+    int rc = write_file_atomic(path, buf, n);
+    free(buf);
+    log_msg("desk: %d books saved (rc %d)", place, rc);
+    return rc == 0 ? 0 : -2;
+}
+
+int desk_set(Library *lib, const char *data_dir, LibEntry *e, int on)
+{
+    if (on && !e->desk) {
+        int c = desk_count(lib);
+        if (c >= DESK_MAX)
+            return -1;
+        e->desk = c + 1;
+    } else if (!on) {
+        e->desk = 0;
+    }
+    return desk_save(lib, data_dir);
+}
+
+int desk_move(Library *lib, const char *data_dir, LibEntry *e, int place)
+{
+    int c = desk_count(lib);
+    if (!e->desk || place < 1 || place > c)
+        return -1;
+    int from = e->desk;
+    for (int i = 0; i < lib->n; i++) {
+        LibEntry *o = &lib->e[i];
+        if (o == e || !o->desk)
+            continue;
+        if (from < place && o->desk > from && o->desk <= place)
+            o->desk--;
+        else if (from > place && o->desk >= place && o->desk < from)
+            o->desk++;
+    }
+    e->desk = place;
+    return desk_save(lib, data_dir);
+}
+
 /* "2019-03-07", "2019-03" or "2019" -> local noon of that day (the 1st of the month, 1 January). */
 static long long parse_day(const char *s, int *prec)
 {
@@ -526,6 +685,7 @@ void library_scan(Library *lib, const char *books_dir, const char *data_dir, con
     for (int i = 0; i < lib->nhist; i++)
         hp[i] = lib->hist[i].book ? lib->hist[i].book->path : NULL;
     qsort(lib->e, lib->n, sizeof(LibEntry), cmp_entries);
+    desk_load(lib, data_dir);
     for (int i = 0; i < lib->nhist; i++)
         lib->hist[i].book = hp[i] ? library_find(lib, hp[i]) : NULL;
     free(hp);

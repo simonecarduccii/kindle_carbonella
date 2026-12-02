@@ -38,3 +38,11 @@ Con il libro di prova (7 parti, indice di 6 capitoli), AddressSanitizer e UBSan 
 
 Da misurare sul Kindle: quanto tempo serve per un libro lungo (a ogni capitolo il registro scrive
 "chapter N: … ms").
+
+## Ritirato (stesso giorno)
+
+Il front end aveva già fatto la stessa cosa in `app.c` (commit 2a7e774, `paginate_book`), come aveva
+chiesto Simone: impaginazione completa alla prima apertura con "Impagino il libro…", conto salvato in
+`dati/impaginazione.tsv`, puntini dei capitoli. Per non avere due versioni e due formati dello stesso
+file sul Kindle, `src/pagemap.c` è stato tolto (revert). Si potrà riprendere dopo il feedback di Simone,
+se servirà impaginare a passi; in quel caso con un altro nome di file o migrando il formato.

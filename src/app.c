@@ -3196,12 +3196,10 @@ static void frame_clip(Canvas *cv, float x, float y)
 /* "Raccolte" as two office binders side by side: Figma component "Raccolta 600x800 / Due faldoni"
  * (99:1927, as adjusted by Simone on 2026-11-17), scaled to the 172 x 229 cover box. Blank labels: the
  * name and the count stay in the info row under the cell. */
-static void folder_binders(App *a, float x, float y)
+static void folder_binders_sized(App *a, float x, float y, float w, float h)
 {
     Canvas *cv = &a->cv;
-    const float sx = 172.064f / 600.0f, sy = 229.41f / 800.0f;
-    x += 4.3f;
-    y += 4.3f;
+    const float sx = w / 600.0f, sy = h / 800.0f;
 #define BX(v) ((int)lrintf(x + (v) * sx))
 #define BY(v) ((int)lrintf(y + (v) * sy))
 #define BOX(l, t, w, h, ink) canvas_fill(cv, BX(l), BY(t), BX((l) + (w)) - BX(l), BY((t) + (h)) - BY(t), ink)
@@ -3220,6 +3218,11 @@ static void folder_binders(App *a, float x, float y)
 #undef BOX
 #undef BX
 #undef BY
+}
+
+static void folder_binders(App *a, float x, float y)
+{
+    folder_binders_sized(a, x + 4.3f, y + 4.3f, 172.064f, 229.41f);
 }
 
 static void dashed2(Canvas *c, int x, int y, int w, int h, uint8_t ink)
@@ -3661,7 +3664,7 @@ static int home_menu(App *a, LibEntry *focus, const char *folder, int mode)
     enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_GOAL, R_SORT, R_SETTINGS };
     static const int ORDER[3][9] = {
         { R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_GOAL, R_SORT, R_SETTINGS, -1, -1 },
-        { R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_GOAL, R_SORT, R_SETTINGS, -1 },
+        { R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_GOAL, R_SETTINGS, -1, -1 },
         { R_PUT, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_SETTINGS, -1, -1, -1 },
     };
     int ids[9], n = 0;
@@ -4007,6 +4010,7 @@ typedef struct {
     Cell big;
     LibEntry *e;
     char cap[48];
+    int coll;           /* small cell of a collection (name in big.name) */
     int reveal;         /* the screen scrolls to show this y with the item (its heading) */
 } SItem;
 
@@ -4260,12 +4264,31 @@ static void layout_shelf(App *a, SLayout *L)
     snprintf(cnt, sizeof cnt, nb == 1 ? "1 libro" : "%d libri", nb);
     sl_deco(L, 0, 48, "Libreria", cnt);
     sl_deco(L, 3, 148, "Per cognome dell’autore.", "");
-    for (int i = 0; i < nb; i++) {
-        char cap[48];
-        surname_display(b[i]->author, cap, sizeof cap);
-        sl_small(L, b[i], i % 4, 185 + (i / 4) * SM_PITCH, cap, (i / 4) == 0 ? 0 : 185 + (i / 4) * SM_PITCH);
+    /* collections first (152:3853 → 153:3260), alphabetical, then the books */
+    char (*names)[128] = xcalloc(65, 128);
+    int nc = collections(a, names, 64);
+    qsort(names, nc, 128, (int (*)(const void *, const void *))strcasecmp);
+    for (int c = 0; c < nc; c++) {
+        int cnt = 0;
+        for (int i = 0; i < a->lib.n; i++) {
+            char f[128];
+            folder_of(a, &a->lib.e[i], f, sizeof f);
+            cnt += strcmp(f, names[c]) == 0;
+        }
+        sl_small(L, NULL, c % 4, 185 + (c / 4) * SM_PITCH, "", (c / 4) == 0 ? 0 : 185 + (c / 4) * SM_PITCH);
+        SItem *it = &L->it[L->n - 1];
+        it->coll = 1;
+        snprintf(it->big.name, sizeof it->big.name, "%s", names[c]);
+        snprintf(it->cap, sizeof it->cap, "%.30s · %d", names[c], cnt);
     }
-    L->total = 185 + ((nb + 3) / 4) * SM_PITCH + 16;
+    free(names);
+    for (int j = 0; j < nb; j++) {
+        int i = nc + j;
+        char cap[48];
+        surname_display(b[j]->author, cap, sizeof cap);
+        sl_small(L, b[j], i % 4, 185 + (i / 4) * SM_PITCH, cap, (i / 4) == 0 ? 0 : 185 + (i / 4) * SM_PITCH);
+    }
+    L->total = 185 + ((nb + nc + 3) / 4) * SM_PITCH + 16;
     free(b);
 }
 
@@ -4280,10 +4303,15 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
     int x = (int)lrintf(it->x), yy = (int)lrintf(y);
     canvas_fill(c, x - 2, yy - 2, SM_W + 4, SM_H + SM_CAP + 6, G_CARTA);
     canvas_noclip(c);
-    cover_draw(c, x + 4, yy + 4, 114, 155, it->e->title, it->e->author, it->e->publisher, 0);
+    if (it->coll) {
+        canvas_clip(c, x, yy, SM_W, SM_H);
+        folder_binders_sized(a, x + 4, yy + 4 + 1.5f, 114, 152);
+        canvas_noclip(c);
+    } else
+        cover_draw(c, x + 4, yy + 4, 114, 155, it->e->title, it->e->author, it->e->publisher, 0);
     if (focus)
         canvas_frame(c, x, yy, SM_W, SM_H, 3, G_NERO);
-    else if (is_ghost(it->e))
+    else if (!it->coll && is_ghost(it->e))
         dashed2(c, x, yy, SM_W, SM_H, G_NERO);
     if (it->cap[0])
         font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + SM_H + 6, 15), it->cap, G_NERO, SM_W + 8);
@@ -4449,6 +4477,15 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             SItem *it = &L.it[sel];
             if (!it->small && !it->e) { /* the "Libreria" binder */
                 int r = shelf_run(a, 0, NULL);
+                if (r != -1) {
+                    result = r;
+                    goto out;
+                }
+                mode_changed = 1;
+                continue;
+            }
+            if (it->coll) {
+                int r = grid_view(a, it->big.name, 0, NULL);
                 if (r != -1) {
                     result = r;
                     goto out;

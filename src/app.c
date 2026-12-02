@@ -760,6 +760,33 @@ static void pagination_cache_save(App *a, const char *sig)
     rename(tmp, path);
 }
 
+/* "02 · Lettura · Impagino" (Figma 169:3726): the first opening of a book. */
+static void pagination_screen(App *a, int pct)
+{
+    Canvas *c = &a->cv;
+    canvas_clear(c, G_CARTA);
+    canvas_noclip(c);
+    char t[40];
+    snprintf(t, sizeof t, "Impagino… %d%%", pct);
+    int w = font_text_width(FACE_SANS_MEDIUM, 28, t);
+    font_draw_text(c, FACE_SANS_MEDIUM, 28, (a->W - w) / 2, ui_baseline(FACE_SANS_MEDIUM, 28, 340, 35), t, G_NERO, 0);
+    char l1[200];
+    snprintf(l1, sizeof l1, "Conto le pagine di %s.", a->entry->title ? a->entry->title : "questo libro");
+    const char *l2 = "Succede solo la prima volta.";
+    w = font_text_width(FACE_SANS, 18, l1);
+    if (w > a->W - 64)
+        w = a->W - 64;
+    font_draw_text(c, FACE_SANS, 18, (a->W - w) / 2, ui_baseline(FACE_SANS, 18, 392, 26), l1, G_NERO, a->W - 64);
+    w = font_text_width(FACE_SANS, 18, l2);
+    font_draw_text(c, FACE_SANS, 18, (a->W - w) / 2, ui_baseline(FACE_SANS, 18, 418, 26), l2, G_NERO, 0);
+    canvas_fill(c, 48, 476, 504, 3, G_VELO);
+    canvas_fill(c, 48, 476, 504 * pct / 100, 3, G_GRAFITE);
+    const char *h = "indietro per annullare";
+    w = font_text_width(FACE_MONO, 12, h);
+    font_draw_text(c, FACE_MONO, 12, (a->W - w) / 2, ui_baseline(FACE_MONO, 12, 764, 15), h, G_GRAFITE, 0);
+    full(a, REFRESH_FULL);
+}
+
 /* Paginates every chapter of the book (or takes the result from the cache) so that the total is exact. */
 static void paginate_book(App *a, int force)
 {
@@ -776,6 +803,7 @@ static void paginate_book(App *a, int force)
     a->cpages = xcalloc(a->book->nspine, sizeof *a->cpages);
     Pagination pg = { 0 };
     int shown = -1;
+    pagination_screen(a, 0);
     for (int i = 0; i < a->book->nspine; i++) {
         if (i == a->spine && a->pg.n > 0) {
             a->cpages[i] = a->pg.n;
@@ -790,11 +818,18 @@ static void paginate_book(App *a, int force)
         }
         a->total_pages += a->cpages[i];
         int pc = (i + 1) * 100 / a->book->nspine;
-        if (pc / 20 != shown) { /* a few signs of life, not one refresh per chapter */
-            shown = pc / 20;
-            char t[48];
-            snprintf(t, sizeof t, "%d%%", pc);
-            message(a, "Impagino il libro…", t, REFRESH_PARTIAL);
+        if (pc / 10 != shown) { /* steps of 10%, text and bar only */
+            shown = pc / 10;
+            pagination_screen(a, shown * 10);
+        }
+        int raw;
+        Key k = input_wait(1, &raw);
+        if (k == K_BACK) { /* cancelled: the estimate stays, the count is made at the next opening */
+            free(pg.starts);
+            free(a->cpages);
+            a->cpages = NULL;
+            a->total_pages = 0;
+            return;
         }
     }
     free(pg.starts);

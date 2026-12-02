@@ -4538,6 +4538,7 @@ static int sl_index_of(const SLayout *L, const LibEntry *e, int home)
     return -1;
 }
 
+static int moves_pages; /* page changes of the scrolling screens, for the cleaning flash */
 static int shelf_run(App *a, int home, LibEntry *focus)
 {
     int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0, want_tab = -1;
@@ -4732,13 +4733,14 @@ static int shelf_run(App *a, int home, LibEntry *focus)
         if (sel == old)
             continue;
         scroll = sl_scroll_for(a, &L, sel, scroll);
-        if (scroll != old_scroll) { /* a page change: one full refresh, never a partial scroll */
-            redraw = 1;
+        if (scroll != old_scroll) { /* a page change: one whole-screen update, without the black/white flash
+                                     * (Simone, 2 Dec); the flash that cleans the ghosts only every 8th page */
+            redraw = ++moves_pages % 8 == 0 ? 1 : 2;
             continue;
         }
         sl_draw_item(a, &L.it[old], scroll, 0);
         sl_draw_item(a, &L.it[sel], scroll, 1);
-        if (++moves % 20 == 0)
+        if (++moves % 50 == 0)
             full(a, REFRESH_FULL);
         else
             for (int w = 0; w < 2; w++) {
@@ -4895,7 +4897,7 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
         draw_cell(a, &cells[old], x, y, 0);
         cell_pos(sel, top_row, &x, &y);
         draw_cell(a, &cells[sel], x, y, 1);
-        if (++moves % 20 == 0) /* clean the ghosts of the frame now and then */
+        if (++moves % 50 == 0) /* clean the ghosts of the frame now and then */
             full(a, REFRESH_FULL);
         else {
             display_update(&a->cv, cell_rect(old, top_row), REFRESH_PARTIAL);

@@ -74,6 +74,7 @@ typedef struct {
     long long session_start;
     long long last_turn; /* last page turn of the session (reading time pauses after READ_IDLE_S) */
     int session_pages;
+    double fix_bpp; /* bytes per page FIXED for the book and layout, so the total pages never changes while reading */
     double cal_bytes, cal_pages; /* calibration of bytes per page, from the chapters paginated */
     int cal_last_spine;
     /* highlights (Simone, 18 nov): the saved ones of the open book, and the selection being made */
@@ -635,13 +636,6 @@ static int list_run(App *a, const char *header, const char *title, const ListIte
     }
 }
 
-static int confirm_exit(App *a)
-{
-    ListItem items[] = { { "No, resta in Carbonella", NULL }, { "Sì, torna al Kindle", NULL } };
-    Key k;
-    int r = list_run(a, a->name, "Tornare al Kindle?", items, 2, 0, &k);
-    return r == 1 || (r == -2 && (k == K_TIMEOUT || k == K_QUIT));
-}
 
 /* ------------------------------------------------------------- reader */
 
@@ -678,7 +672,20 @@ static double default_bpp(int size)
 
 static double bytes_per_page(App *a)
 {
+    if (a->fix_bpp > 0)
+        return a->fix_bpp;
     return a->cal_pages >= 4 ? a->cal_bytes / a->cal_pages : default_bpp(a->lp.size);
+}
+
+/* Fixes the bytes per page from what is known now (Simone, 2 Dec: the total changed while he read and he
+ * reached the end of "Mr Gwyn" without knowing). It stays the same until the layout changes. */
+static void fix_bytes_per_page(App *a, int use_saved)
+{
+    a->fix_bpp = 0;
+    if (use_saved && a->entry && a->entry->pages > 0 && a->book && a->book->total_size > 0)
+        a->fix_bpp = (double)a->book->total_size / a->entry->pages;
+    else
+        a->fix_bpp = a->cal_pages >= 4 ? a->cal_bytes / a->cal_pages : default_bpp(a->lp.size);
 }
 
 /* Page in the whole book and total pages: exact for the chapter on screen, estimated from the
@@ -686,15 +693,22 @@ static double bytes_per_page(App *a)
 static void book_pages(App *a, int *page, int *total)
 {
     double bpp = bytes_per_page(a);
-    uint64_t before = 0, after = 0;
+    uint64_t before = 0, all = 0;
+    for (int i = 0; i < a->book->nspine; i++)
+        all += a->book->spine_size[i];
     for (int i = 0; i < a->spine; i++)
         before += a->book->spine_size[i];
-    for (int i = a->spine + 1; i < a->book->nspine; i++)
-        after += a->book->spine_size[i];
-    int p = (int)(before / bpp + 0.5) + a->page + 1;
-    int t = p + (a->pg.n - a->page - 1) + (int)(after / bpp + 0.5);
+    int t = (int)(all / bpp + 0.5);
+    if (t < 1)
+        t = 1;
+    double in = a->pg.n > 0 ? (double)a->page / a->pg.n : 0.0;
+    int p = all ? (int)((before + in * a->book->spine_size[a->spine]) / all * t) + 1 : 1;
+    if (a->spine == a->book->nspine - 1 && a->pg.n > 0 && a->page == a->pg.n - 1)
+        p = t; /* the last page of the book is the last number */
+    if (p > t)
+        p = t;
     *page = p;
-    *total = t < p ? p : t;
+    *total = t;
 }
 
 static void save_position(App *a)
@@ -784,6 +798,23 @@ static void draw_page(App *a)
     ui_progress(&a->cv, a->lp.margin_x, a->W - 2 * a->lp.margin_x, a->H, NULL, a->foot ? a->foot : pos, NULL,
                 percent_of(a) / 100.0,
                 G_SMOG); /* track #999 since v0.6 */
+    /* Simone, 2 Dec: small dots on the bar where each chapter ends (the last one is the end of the book) */
+    if (a->book && a->book->nspine > 1 && a->book->total_size > 0) {
+        int bx = a->lp.margin_x, bw = a->W - 2 * a->lp.margin_x, by = a->H - 12;
+        uint64_t done = 0;
+        int last_x = -10;
+        for (int i = 0; i + 1 < a->book->nspine; i++) {
+            done += a->book->spine_size[i];
+            if (a->book->spine_size[i] == 0)
+                continue;
+            int x = bx + (int)lrint(bw * (double)done / a->book->total_size);
+            if (x - last_x < 6) /* tiny chapters: not on top of each other */
+                continue;
+            last_x = x;
+            canvas_disc(&a->cv, x, by + 1.5f, 4.0f, G_CARTA); /* white ring: readable on both parts of the bar */
+            canvas_disc(&a->cv, x, by + 1.5f, 2.5f, G_NERO);
+        }
+    }
 }
 
 static void render_page(App *a, RefreshKind kind)
@@ -890,6 +921,7 @@ static void relayout(App *a)
         a->cal_pages = a->pg.n;
         a->cal_last_spine = a->spine;
     }
+    fix_bytes_per_page(a, 0); /* a new layout, a new count: but fixed again until the next change */
 }
 
 static void change_size(App *a, int delta)
@@ -1268,7 +1300,7 @@ static void key_test(App *a);
 enum {
     S_GOALS, S_GOAL, S_YEAR, S_FONT, S_SIZE, S_LINE, S_MARGIN, S_VIEW, /* page 1, as in Figma */
     S_SHOWARCH, S_DELARCH,                                             /* page 2, v1.0.4 */
-    S_NAME, S_WIFI, S_BATTPCT, S_DATE, S_STANDBY, S_INFO,
+    S_NAME, S_WIFI, S_BATTPCT, S_DATE, S_STANDBY, S_INFO, S_EXIT,
     S_N
 };
 
@@ -1299,6 +1331,7 @@ static const SetItem SET[S_N] = {
     { 1, 0, 490, NULL, "Data e ora", 0 },
     { 1, 0, 546, NULL, "Standby automatico dopo", 1 }, /* v0.6 */
     { 1, 0, 602, NULL, "Informazioni", 0 },
+    { 1, 0, 658, NULL, "Torna al Kindle", 0 }, /* Simone, 2 Dec: Home no longer asks, the way out is here */
 };
 
 static void set_value(App *a, int i, char *out, size_t n)
@@ -1413,6 +1446,10 @@ static int settings_run(App *a)
         } else if (k == K_NEXT) {
             sel = page == 0 ? S_SHOWARCH : 0;
         } else if (k == K_SELECT || k == K_RIGHT || k == K_LEFT) {
+            if (sel == S_EXIT && (k == K_SELECT || k == K_RIGHT)) {
+                result = 2;
+                break;
+            }
             if (sel == S_SHOWARCH && (k == K_SELECT || k == K_RIGHT)) {
                 result = 3; /* the grid of the archive opens from the Home */
                 break;
@@ -2012,16 +2049,11 @@ static uint64_t spine_bytes(App *a, int from, int to)
 static int spine_first_page(App *a, int s)
 {
     double bpp = bytes_per_page(a);
-    if (s <= a->spine)
-        return (int)(spine_bytes(a, 0, s) / bpp + 0.5) + 1;
-    return (int)(spine_bytes(a, 0, a->spine) / bpp + 0.5) + a->pg.n +
-           (int)(spine_bytes(a, a->spine + 1, s) / bpp + 0.5) + 1;
+    return (int)(spine_bytes(a, 0, s) / bpp + 0.5) + 1;
 }
 
 static int spine_pages(App *a, int s)
 {
-    if (s == a->spine)
-        return a->pg.n > 0 ? a->pg.n : 1;
     int n = (int)(a->book->spine_size[s] / bytes_per_page(a) + 0.5);
     return n > 0 ? n : 1;
 }
@@ -2029,10 +2061,12 @@ static int spine_pages(App *a, int s)
 /* Book page of byte 'pos' of the text of spine item s (text_len = length of that chapter text). */
 static int page_of_pos(App *a, int s, uint32_t pos, uint32_t text_len)
 {
-    if (s == a->spine && a->pg.n > 0)
-        return spine_first_page(a, s) + pagination_find(&a->pg, pos);
     int n = spine_pages(a, s);
-    int in = text_len ? (int)((double)pos / text_len * n) : 0;
+    int in;
+    if (s == a->spine && a->pg.n > 0)
+        in = (int)((double)pagination_find(&a->pg, pos) / a->pg.n * n);
+    else
+        in = text_len ? (int)((double)pos / text_len * n) : 0;
     return spine_first_page(a, s) + (in < n ? in : n - 1);
 }
 
@@ -2045,6 +2079,7 @@ static void goto_page(App *a, int p)
     if (s != a->spine && load_chapter(a, s, 0, 0) != 0)
         return;
     int in = p - spine_first_page(a, s); /* again: the chapter is now the open one */
+    in = (int)((double)in / spine_pages(a, s) * a->pg.n);
     if (in < 0)
         in = 0;
     if (in >= a->pg.n)
@@ -2903,6 +2938,7 @@ static Next run_reader(App *a)
         a->cal_bytes = (double)a->book->total_size / a->entry->pages * a->cal_pages;
     }
     a->cal_last_spine = -1;
+    a->fix_bpp = 0;
     int spine = a->entry->percent >= 0 ? a->entry->spine : 0;
     if (spine >= a->book->nspine)
         spine = 0;
@@ -2914,6 +2950,7 @@ static Next run_reader(App *a)
     /* skip empty chapters (cover pages with only an image) at the very beginning */
     while (a->entry->percent < 0 && a->ch->nblocks == 0 && a->spine + 1 < a->book->nspine)
         load_chapter(a, a->spine + 1, 0, 0);
+    fix_bytes_per_page(a, 1);
     highlights_load(a);
     a->session_start = a->last_turn = time(NULL);
     a->session_pages = 0;
@@ -4011,6 +4048,7 @@ typedef struct {
     Cell big;
     LibEntry *e;
     char cap[48];
+    int mini;           /* 98 x 131 cover of Libri letti (Figma 152:3785, 2 Dec) */
     int coll;           /* 1 collection (name in big.name), 2 "Aggiungi", 3 paper book (index in big.count), 4/5 section tabs */
     int reveal;         /* the screen scrolls to show this y with the item (its heading) */
 } SItem;
@@ -4135,6 +4173,24 @@ static void sl_small(SLayout *L, LibEntry *e, int col, float y, const char *cap,
     snprintf(i->cap, sizeof i->cap, "%s", cap);
 }
 
+#define MI_W 98
+#define MI_H 131
+#define MI_CAP 21   /* 6 px + 15 px of the caption */
+#define MI_PITCH 176 /* 131 + 21 + 24 */
+static void sl_mini(SLayout *L, LibEntry *e, int col, float y, const char *cap, int reveal)
+{
+    SItem *i = sl_item(L);
+    i->small = 1;
+    i->mini = 1;
+    i->x = 32 + col * 146; /* 4 x 98 + 3 x 48 = 536 */
+    i->y = y;
+    i->w = MI_W;
+    i->h = MI_H;
+    i->e = e;
+    i->reveal = reveal;
+    snprintf(i->cap, sizeof i->cap, "%s", cap);
+}
+
 /* "Libri letti" under the desk (152:3785): from y0, year by year and month by month, the most recent first. */
 static void layout_read(App *a, SLayout *L, float y0)
 {
@@ -4148,8 +4204,8 @@ static void layout_read(App *a, SLayout *L, float y0)
     qsort(r, nr, sizeof *r, cmp_read_recent);
     char cnt[24];
     snprintf(cnt, sizeof cnt, nr == 1 ? "1 libro" : "%d libri", nr);
-    sl_deco(L, 0, y0, "Libri letti", cnt);
-    float y = y0 + 74;
+    sl_deco(L, 0, y0 - 7, "Libri letti", cnt); /* text top at y0 + 16 */
+    float y = y0 + 56;
     int cur_year = -2, cur_month = -2, col = 0;
     float row_y = 0;
     int first_in_year = 0;
@@ -4164,20 +4220,14 @@ static void layout_read(App *a, SLayout *L, float y0)
             localtime_r(&t, &tm);
             year = tm.tm_year + 1900;
             month = prec >= 2 ? tm.tm_mon : -1;
-            if (prec >= 3)
-                snprintf(cap, sizeof cap, "%d %s %d", tm.tm_mday, MONTHS[tm.tm_mon], year);
-            else if (prec == 2)
-                snprintf(cap, sizeof cap, "%s %d", MONTHS[tm.tm_mon], year);
-            else
-                snprintf(cap, sizeof cap, "%d", year);
+            if (prec >= 3) /* the year and the month are in the headings */
+                snprintf(cap, sizeof cap, "%d %s", tm.tm_mday, MONTHS[tm.tm_mon]);
         }
         int new_year = year != cur_year, new_group = new_year || month != cur_month;
         int reveal = (int)row_y;
         if (new_group) {
             if (cur_year != -2)
-                y = row_y + SM_H + 6 + 15 + 16 - 16 + 16; /* after the captions of the last row */
-            else
-                y = y + 16 + 28; /* first heading, as in 152:3785 */
+                y = row_y + MI_H + MI_CAP + 24; /* after the captions of the last row */
             if (new_year) {
                 char ys[16];
                 if (year < 0)
@@ -4185,9 +4235,24 @@ static void layout_read(App *a, SLayout *L, float y0)
                 else
                     snprintf(ys, sizeof ys, "%d", year);
                 first_in_year = 1;
-                sl_deco(L, 1, y, ys, "");
+                int ny = 0; /* books of this year, for the count on the right */
+                for (int j = i; j < nr; j++) {
+                    int pj = finished_prec(a, r[j]), yj = -1;
+                    if (pj > 0 && r[j]->last_read > 0) {
+                        time_t tj = (time_t)r[j]->last_read;
+                        struct tm tmj;
+                        localtime_r(&tj, &tmj);
+                        yj = tmj.tm_year + 1900;
+                    }
+                    if (yj != year)
+                        break;
+                    ny++;
+                }
+                char yc[24];
+                snprintf(yc, sizeof yc, ny == 1 ? "1 libro" : "%d libri", ny);
+                sl_deco(L, 1, y + 12, ys, yc);
                 reveal = (int)y;
-                y += 36 + 2 + 16; /* text 30 + 6, line 2, 16 under the line */
+                y += 51; /* padding 12, text 30, 6, line 2 */
                 cur_year = year;
                 cur_month = -2;
             }
@@ -4196,14 +4261,14 @@ static void layout_read(App *a, SLayout *L, float y0)
                     char ms[24];
                     snprintf(ms, sizeof ms, "%s", MONTHS[month]);
                     ms[0] = (char)toupper((unsigned char)ms[0]);
-                    sl_deco(L, 2, y, ms, "");
+                    sl_deco(L, 2, y + 8, ms, "");
                     if (!first_in_year)
                         reveal = (int)y;
-                    y += 23 + 12;
+                    y += 37; /* padding 8 and 6 */
                 } else if (!new_year && cur_month != -2) {
-                    sl_deco(L, 2, y, "Mese non indicato", "");
+                    sl_deco(L, 2, y + 8, "Mese non indicato", "");
                     reveal = (int)y;
-                    y += 23 + 12;
+                    y += 37;
                 }
                 cur_month = month;
             }
@@ -4212,14 +4277,14 @@ static void layout_read(App *a, SLayout *L, float y0)
             first_in_year = 0;
         } else if (col == 4) {
             col = 0;
-            row_y += SM_PITCH;
+            row_y += MI_PITCH;
             reveal = (int)row_y;
         }
-        sl_small(L, r[i], col, row_y, cap, new_group ? reveal : (int)row_y);
+        sl_mini(L, r[i], col, row_y, cap, new_group ? reveal : (int)row_y);
         L->it[L->n - 1].reveal = col == 0 && !new_group ? (int)row_y : L->it[L->n - 1].reveal;
         col++;
     }
-    L->total = nr ? (int)(row_y + SM_H + 6 + 15 + 24) : (int)(y + 24);
+    L->total = nr ? (int)(row_y + MI_H + MI_CAP + 24) : (int)(y + 24);
     free(r);
 }
 
@@ -4250,7 +4315,7 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
         i->reveal = 0;
     }
     int rows = (nd + 1 + 2) / 3;
-    layout_read(a, L, G_Y0 + rows * (G_CH + G_GY) + 12);
+    layout_read(a, L, G_Y0 + rows * (G_CH + G_GY) + 12 + 7);
 }
 
 /* The two sections of the Libreria (Figma 152:3853, 154:4034, 154:4137): "Sezioni" row under the title. */
@@ -4358,6 +4423,18 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         draw_cell(a, &it->big, it->x, y, focus);
         return;
     }
+    if (it->mini) {
+        canvas_fill(c, x - 2, yy - 2, MI_W + 4, MI_H + MI_CAP + 6, G_CARTA);
+        canvas_noclip(c);
+        cover_draw(c, x + 4, yy + 4, 90, 123, it->e->title, it->e->author, it->e->publisher, 0);
+        if (focus)
+            canvas_frame(c, x, yy, MI_W, MI_H, 3, G_NERO);
+        else if (is_ghost(it->e))
+            dashed2(c, x, yy, MI_W, MI_H, G_NERO);
+        if (it->cap[0])
+            font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + MI_H + 6, 15), it->cap, G_NERO, MI_W + 48);
+        return;
+    }
     canvas_fill(c, x - 2, yy - 2, SM_W + 4, SM_H + SM_CAP + 6, G_CARTA);
     canvas_noclip(c);
     if (it->coll == 2) { /* "Aggiungi": dashed frame and a + */
@@ -4402,6 +4479,8 @@ static void sl_draw_deco(App *a, const Deco *d, int scroll)
     case 1:
         font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, G_NERO, 536);
         canvas_fill(c, 32, y + 36, 536, 2, G_NERO);
+        if (d->t2[0])
+            text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, y + 7, 21), d->t2, G_CENERE);
         break;
     case 2: font_draw_text(c, FACE_SANS_MEDIUM, 18, 32, ui_baseline(FACE_SANS_MEDIUM, 18, y, 23), d->t1, G_NERO, 536); break;
     case 4: font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, G_NERO, 536); break;
@@ -4471,11 +4550,15 @@ static int sl_vertical(const SLayout *L, int cur, int dir)
 static int sl_scroll_for(App *a, const SLayout *L, int sel, int scroll)
 {
     const SItem *it = &L->it[sel];
-    int top = it->reveal - 52, bot = (int)it->y + it->h + SM_CAP - (a->H - 10);
+    int cap = it->mini ? MI_CAP : SM_CAP;
+    int top = it->reveal - 52, bot = (int)it->y + it->h + cap - (a->H - 10);
+    /* Pages, not lines (Simone, 2 Dec): going down the item lands at the top with its heading, so the next
+     * rows are already on screen; going up it lands at the bottom, with the rows above it. No scroll while
+     * moving inside the three rows (each scroll is a partial refresh of the whole screen). */
     if (it->reveal - scroll < 52)
-        scroll = top;
-    if ((int)it->y + it->h + (it->small ? SM_CAP : 20) - scroll > a->H - 10)
-        scroll = bot;
+        scroll = it->small ? (bot < top ? bot : top) : top;
+    else if ((int)it->y + it->h + (it->small ? cap : 20) - scroll > a->H - 10)
+        scroll = it->small ? top : bot;
     int max = L->total - a->H;
     if (scroll > max)
         scroll = max;
@@ -4494,6 +4577,7 @@ static int sl_index_of(const SLayout *L, const LibEntry *e, int home)
     return -1;
 }
 
+static int moves_pages; /* page changes of the scrolling screens, for the cleaning flash */
 static int shelf_run(App *a, int home, LibEntry *focus)
 {
     int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0, want_tab = -1;
@@ -4640,13 +4724,11 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             if (!home)
                 goto out;
             break;
-        case K_HOME:
+        case K_HOME: /* Simone, 2 Dec: no more "Tornare al Kindle?": Home takes him to the desk */
             if (!home)
                 goto out;
-            if (confirm_exit(a)) {
-                result = GO_EXIT;
-                goto out;
-            }
+            sel = 0;
+            scroll = 0;
             redraw = 1;
             continue;
         case K_MENU: {
@@ -4690,13 +4772,14 @@ static int shelf_run(App *a, int home, LibEntry *focus)
         if (sel == old)
             continue;
         scroll = sl_scroll_for(a, &L, sel, scroll);
-        if (scroll != old_scroll) {
-            redraw = 2;
+        if (scroll != old_scroll) { /* a page change: one whole-screen update, without the black/white flash
+                                     * (Simone, 2 Dec); the flash that cleans the ghosts only every 8th page */
+            redraw = ++moves_pages % 8 == 0 ? 1 : 2;
             continue;
         }
         sl_draw_item(a, &L.it[old], scroll, 0);
         sl_draw_item(a, &L.it[sel], scroll, 1);
-        if (++moves % 20 == 0)
+        if (++moves % 50 == 0)
             full(a, REFRESH_FULL);
         else
             for (int w = 0; w < 2; w++) {
@@ -4805,15 +4888,9 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
             if (folder || read_view)
                 goto out;
             break;
-        case K_HOME:
-            if (folder || read_view)
-                goto out;
-            if (confirm_exit(a)) {
-                result = GO_EXIT;
-                goto out;
-            }
-            redraw = 1;
-            continue;
+        case K_HOME: /* to the desk, without asking */
+            result = folder || read_view ? -1 : GO_LIBRARY;
+            goto out;
         case K_MENU: {
             int m = home_menu(a, cells[sel].kind == CELL_BOOK && !is_ghost(cells[sel].e) ? cells[sel].e : NULL, folder, HM_LEGACY);
             if (m == 4 && (g_selected = clippings_entry(a))) { /* "Mostra sottolineature" */
@@ -4859,7 +4936,7 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
         draw_cell(a, &cells[old], x, y, 0);
         cell_pos(sel, top_row, &x, &y);
         draw_cell(a, &cells[sel], x, y, 1);
-        if (++moves % 20 == 0) /* clean the ghosts of the frame now and then */
+        if (++moves % 50 == 0) /* clean the ghosts of the frame now and then */
             full(a, REFRESH_FULL);
         else {
             display_update(&a->cv, cell_rect(old, top_row), REFRESH_PARTIAL);

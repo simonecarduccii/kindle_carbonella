@@ -22,3 +22,9 @@ Installare sul Kindle (serve l'ok scritto di Simone) e copiare la libreria di Ap
 - Non nel disegno: sul cartaceo il centro chiede "Togliere dai cartacei?", per poter correggere un errore.
 
 ![Libri cartacei](img/2026-12-02-libri-cartacei.png)
+
+## Sera del 2 dicembre
+- **Anno con il numero** in Libri letti ("5 libri", a destra).
+- **Tre righe intere** (Figma 152:3785): libro piccolo 98×131, colonne con spazio 48, didascalia "28 novembre", nuovi spazi di titolo, anno e mese. Si scorre a pagine di tre righe con un solo refresh pieno.
+- **Tasto Home**: niente più "Tornare al Kindle?". Porta alla scrivania; se ci sei già, torna in cima. Per uscire: Impostazioni > "Torna al Kindle" (aggiunta in pagina 2: nel codice mancava).
+- **Installazione** sul Kindle di 1.2.0 (e16d8be) e copia di 192 EPUB da Apple Books: 198 EPUB in documents, ~784 MB liberi. Un libro non copiato per il "?" nel nome (FAT): corretto dal back end nello script (7a7905b).

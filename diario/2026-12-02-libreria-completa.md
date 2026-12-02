@@ -47,7 +47,7 @@ Le particelle (de, di, da, del, della, van, von, le, la…) prima del cognome re
 ## Scrivania: `dati/scrivania.tsv`
 
 I 5–6 libri in evidenza sulla Home. Una riga per libro, titolo e autore, nell'ordine scelto (al
-massimo `DESK_MAX` = 6). Il libro si riconosce da titolo e autore, quindi resta sulla scrivania anche
+massimo `DESK_MAX` = 5, come nel design). Il libro si riconosce da titolo e autore, quindi resta sulla scrivania anche
 se cambia raccolta. All'avvio `library_scan()` riempie `LibEntry.desk` (1..6, 0 = no).
 
 - `desk_set(lib, dati, libro, 1/0)`: mette il libro all'ultimo posto o lo toglie; -1 se è già piena.

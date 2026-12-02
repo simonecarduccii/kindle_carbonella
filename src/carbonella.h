@@ -357,10 +357,10 @@ void reading_log(const char *data_dir, const char *path, long long start, long l
  * lowercase, so strcmp() on two keys gives the order. Returns out. */
 char *author_sort_key(const char *author, const char *title, char *out, size_t n);
 
-/* "Scrivania": the 5-6 books Simone keeps in evidence on the Home (dati/scrivania.tsv, one book per
+/* "Scrivania": the books (at most DESK_MAX) Simone keeps in evidence on the Home (dati/scrivania.tsv, one book per
  * line, title <TAB> author, in the order chosen; matched by title and author, so a book stays on the
  * desk when it changes collection). library_scan() fills LibEntry.desk. */
-#define DESK_MAX 6
+#define DESK_MAX 5 /* design 2026-12-02: max 5 (Simone said "cinque o sei") */
 /* Puts the book on the desk (last place) or takes it off. 0 = done, -1 = the desk is full (DESK_MAX),
  * -2 = could not write the file. */
 int desk_set(Library *lib, const char *data_dir, LibEntry *e, int on);

@@ -4185,7 +4185,22 @@ static void layout_read(App *a, SLayout *L, float y0)
                 else
                     snprintf(ys, sizeof ys, "%d", year);
                 first_in_year = 1;
-                sl_deco(L, 1, y, ys, "");
+                int ny = 0; /* books of this year, for the count on the right */
+                for (int j = i; j < nr; j++) {
+                    int pj = finished_prec(a, r[j]), yj = -1;
+                    if (pj > 0 && r[j]->last_read > 0) {
+                        time_t tj = (time_t)r[j]->last_read;
+                        struct tm tmj;
+                        localtime_r(&tj, &tmj);
+                        yj = tmj.tm_year + 1900;
+                    }
+                    if (yj != year)
+                        break;
+                    ny++;
+                }
+                char yc[24];
+                snprintf(yc, sizeof yc, ny == 1 ? "1 libro" : "%d libri", ny);
+                sl_deco(L, 1, y, ys, yc);
                 reveal = (int)y;
                 y += 36 + 2 + 16; /* text 30 + 6, line 2, 16 under the line */
                 cur_year = year;
@@ -4402,6 +4417,8 @@ static void sl_draw_deco(App *a, const Deco *d, int scroll)
     case 1:
         font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, G_NERO, 536);
         canvas_fill(c, 32, y + 36, 536, 2, G_NERO);
+        if (d->t2[0])
+            text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, y + 7, 21), d->t2, G_CENERE);
         break;
     case 2: font_draw_text(c, FACE_SANS_MEDIUM, 18, 32, ui_baseline(FACE_SANS_MEDIUM, 18, y, 23), d->t1, G_NERO, 536); break;
     case 4: font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, G_NERO, 536); break;

@@ -31,3 +31,10 @@ Tempo: circa 35 minuti (design).
 ![Libri cartacei da compilare](img/2026-12-02-cartacei-da-compilare.png)
 ![Libri cartacei con libri](img/2026-12-02-cartacei-con-libri.png)
 ![Aggiungi un cartaceo, autore](img/2026-12-02-cartaceo-aggiungi-autore.png)
+
+## Aggiunta: togliere un cartaceo (12:10)
+Il front end ha aggiunto, per correggere un errore, la conferma con il centro su un cartaceo.
+Disegnata in Figma come il popup "Archiviare" (Pannello menu 89:14146): schermata 156:3619,
+popup 156:3663, testo "Togliere dai cartacei?", tasti "Si" / "no". Tempo: 5 minuti.
+
+![Togliere dai cartacei](img/2026-12-02-cartacei-togliere.png)

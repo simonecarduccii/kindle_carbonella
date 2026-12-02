@@ -4489,10 +4489,13 @@ static int sl_scroll_for(App *a, const SLayout *L, int sel, int scroll)
 {
     const SItem *it = &L->it[sel];
     int top = it->reveal - 52, bot = (int)it->y + it->h + SM_CAP - (a->H - 10);
+    /* Pages, not lines (Simone, 2 Dec): going down the item lands at the top with its heading, so the next
+     * rows are already on screen; going up it lands at the bottom, with the rows above it. No scroll while
+     * moving inside the three rows (each scroll is a partial refresh of the whole screen). */
     if (it->reveal - scroll < 52)
-        scroll = top;
-    if ((int)it->y + it->h + (it->small ? SM_CAP : 20) - scroll > a->H - 10)
-        scroll = bot;
+        scroll = it->small ? (bot < top ? bot : top) : top;
+    else if ((int)it->y + it->h + (it->small ? SM_CAP : 20) - scroll > a->H - 10)
+        scroll = it->small ? top : bot;
     int max = L->total - a->H;
     if (scroll > max)
         scroll = max;

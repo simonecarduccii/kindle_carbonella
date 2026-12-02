@@ -43,3 +43,13 @@ Simone ha scelto di aspettare: alla prima apertura con una certa impaginazione c
 - In fondo Mono 12 Grafite: "indietro per annullare" (torna alla schermata precedente).
 
 ![Impagino](img/2026-12-02-impagino.png)
+
+## Correzione di Simone (18:00): righine grigie sopra la linea
+> no i puntini devono essere minuscole righine grigine in sovrapposizione alla linea non sotto
+
+- Ogni fine capitolo ora è una righina 2×7 Cenere (G6), sovrapposta alla barra e centrata in verticale
+  (y34–41 nel piede; barra y36–39). x = 48 + 504 × (pagina fine capitolo / totale) – 1.
+  Al massimo una ogni 6 px. Gruppo "Capitoli" 167:3642 nel Piede 13:1081.
+- Evoluzione › Superati: il piede con i puntini sotto, 170:3744.
+
+![Barra con righine](img/2026-12-02-barra-righine.png)

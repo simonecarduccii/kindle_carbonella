@@ -336,10 +336,8 @@ static void draw_line(Canvas *c, const Chapter *ch, const BlockStyle *bs, const 
             wstart = i + l;
             wx = x64 >> 6;
             /* a space inside a mark joins the two words */
-            if (mk == MARK_SELECTION)
-                canvas_fill(c, x0, top + 3, (x64 >> 6) - x0, lh - 5, G_GRAFITE);
-            else if (mk == MARK_SAVED)
-                canvas_fill(c, x0, top + lh - 2, (x64 >> 6) - x0, 2, G_NERO);
+            if (mk)
+                canvas_fill(c, x0, top + 3, (x64 >> 6) - x0, lh - 5, mk == MARK_SELECTION ? G_GRAFITE : G_CENERE);
         } else {
             int adv = font_advance(f, bs->size, prev, cp);
             int kern = adv - font_advance(f, bs->size, 0, cp);
@@ -350,11 +348,9 @@ static void draw_line(Canvas *c, const Chapter *ch, const BlockStyle *bs, const 
                 int pad_l = i == 0 || !mark_at(i - 1) ? 2 : 0;
                 int pad_r = !mark_at(i + l) ? 2 : 0;
                 int w = ((x64 + adv) >> 6) - x0 + 1;
-                if (mk == MARK_SELECTION) {
-                    canvas_fill(c, x0 - pad_l, top + 3, w + pad_l + pad_r, lh - 5, G_GRAFITE);
-                    ink = G_CARTA;
-                } else
-                    canvas_fill(c, x0 - pad_l, top + lh - 2, w + pad_l + pad_r, 2, G_NERO);
+                /* Simone, 2 Dec: what is saved stays highlighted, in ash grey (#666) with white text */
+                canvas_fill(c, x0 - pad_l, top + 3, w + pad_l + pad_r, lh - 5, mk == MARK_SELECTION ? G_GRAFITE : G_CENERE);
+                ink = G_CARTA;
             }
             font_draw(c, f, bs->size, x64 + kern, baseline, cp, ink);
             x64 += adv;

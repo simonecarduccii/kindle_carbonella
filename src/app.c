@@ -71,6 +71,7 @@ typedef struct {
     Pagination pg;
     int page;
     int turns, unsaved;
+    int kept_finished; /* the open book was already finished: reading it again keeps it among the books read */
     long long session_start;
     long long last_turn; /* last page turn of the session (reading time pauses after READ_IDLE_S) */
     int session_pages;
@@ -93,6 +94,68 @@ typedef struct {
 } App;
 
 static int is_ghost(const LibEntry *e) { return e && e->path && !e->path[0]; }
+
+
+/* Finish dates Simone sets by hand for books without their EPUB: dati/date_fine.tsv, "title<TAB>author<TAB>unix time" */
+static void date_fine_path(App *a, char *out, size_t n) { snprintf(out, n, "%s/date_fine.tsv", a->data); }
+
+static void date_fine_apply(App *a)
+{
+    char path[512], line[1024];
+    date_fine_path(a, path, sizeof path);
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *t1 = strchr(line, '\t');
+        if (!t1)
+            continue;
+        *t1++ = 0;
+        char *t2 = strchr(t1, '\t');
+        if (!t2)
+            continue;
+        *t2++ = 0;
+        long long when = atoll(t2);
+        for (int i = 0; i < a->nghosts; i++)
+            if (!strcmp(a->ghosts[i].title, line) && !strcmp(a->ghosts[i].author ? a->ghosts[i].author : "", t1)) {
+                a->ghosts[i].last_read = when;
+                HistEntry *h = (HistEntry *)a->ghost_hist[i];
+                h->finished_at = when;
+                h->finished_prec = 3;
+            }
+    }
+    fclose(f);
+}
+
+static void date_fine_set(App *a, const LibEntry *e, long long when)
+{
+    char path[512], line[1024];
+    date_fine_path(a, path, sizeof path);
+    char *keep = xcalloc(1, 1);
+    size_t klen = 0;
+    FILE *f = fopen(path, "r");
+    if (f) {
+        while (fgets(line, sizeof line, f)) {
+            char key[1024];
+            snprintf(key, sizeof key, "%s\t%s\t", e->title, e->author ? e->author : "");
+            if (strncmp(line, key, strlen(key)) == 0)
+                continue;
+            size_t l = strlen(line);
+            keep = realloc(keep, klen + l + 1);
+            memcpy(keep + klen, line, l + 1);
+            klen += l;
+        }
+        fclose(f);
+    }
+    f = fopen(path, "w");
+    if (f) {
+        fputs(keep, f);
+        fprintf(f, "%s\t%s\t%lld\n", e->title, e->author ? e->author : "", when);
+        fclose(f);
+    }
+    free(keep);
+}
 
 /* library_scan, then the books of the history that are not on the Kindle as "ghost" entries */
 static void scan_library(App *a)
@@ -122,6 +185,7 @@ static void scan_library(App *a)
         g->last_read = h->finished_at;
         g->print_pages = h->pages;
     }
+    date_fine_apply(a);
     if (a->nghosts)
         log_msg("history: %d books read without their EPUB", a->nghosts);
 }
@@ -899,8 +963,10 @@ static void save_position(App *a)
         return;
     a->entry->spine = a->spine;
     a->entry->pos = a->pg.starts[a->page].pos;
-    a->entry->percent = percent_of(a);
-    a->entry->last_read = time(NULL);
+    if (!a->kept_finished) { /* Simone, 2 Dec: a finished book stays finished, with its date */
+        a->entry->percent = percent_of(a);
+        a->entry->last_read = time(NULL);
+    }
     int p, t;
     book_pages(a, &p, &t);
     a->entry->pages = t;
@@ -1000,7 +1066,7 @@ static void draw_page(App *a)
             if (x - last_x < 6) /* tiny chapters: not on top of each other */
                 continue;
             last_x = x;
-            canvas_fill(&a->cv, x - 1, by - 2, 2, 7, G_CENERE); /* Simone, 2 Dec: tiny grey dashes over the line, not dots under it */
+            canvas_fill(&a->cv, x - 1, by, 2, 3, G_CARTA); /* Simone, 2 Dec: white notches across the bar, as in Figma */
         }
     }
 }
@@ -3114,6 +3180,7 @@ static int reader_menu(App *a)
 static Next run_reader(App *a)
 {
     message(a, "Apro il libro…", a->entry->title, REFRESH_PARTIAL);
+    a->kept_finished = a->entry->percent >= 100;
     a->book = book_open(a->entry->path);
     if (!a->book) {
         message(a, "Non riesco ad aprire il libro", "Il file potrebbe essere rovinato o protetto (DRM).",
@@ -4525,6 +4592,90 @@ static void rpage_draw(App *a, const RList *R, int p, int sel)
 }
 
 /* The page of a year, 5 x 5. -1 back to the desk, or GO_*. Down from the last row: the year before. */
+/* Edit the day a book was finished (Libri letti, "Aa" key): day, month, year; up/down change the field,
+ * left/right move, centre saves, back cancels. Returns 1 if the date was changed. */
+static int date_edit(App *a, LibEntry *e)
+{
+    time_t now = time(NULL);
+    struct tm cur;
+    localtime_r(&now, &cur);
+    struct tm tm = cur;
+    if (e->last_read > 1) {
+        time_t t = (time_t)e->last_read;
+        localtime_r(&t, &tm);
+    }
+    int v[3] = { tm.tm_mday, tm.tm_mon + 1, tm.tm_year + 1900 }, f = 0;
+    int ymax = cur.tm_year + 1900;
+    for (;;) {
+        static const int dm[12] = { 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+        if (v[0] > dm[v[1] - 1])
+            v[0] = dm[v[1] - 1];
+        Canvas *c = &a->cv;
+        int x = 48, y = 250, w = 504, h = 250;
+        canvas_fill(c, x, y, w, h, G_CARTA);
+        canvas_frame(c, x, y, w, h, 2, G_NERO);
+        font_draw_text(c, FACE_SANS_MEDIUM, 24, x + 26, ui_baseline(FACE_SANS_MEDIUM, 24, y + 26, 31), "Giorno in cui l'hai finito",
+                       G_NERO, 452);
+        font_draw_text(c, FACE_SANS, 16, x + 26, ui_baseline(FACE_SANS, 16, y + 64, 21), e->title, G_CENERE, 452);
+        static const int fw[3] = { 80, 80, 140 };
+        int fx = x + 26;
+        for (int i = 0; i < 3; i++) {
+            char t[16];
+            snprintf(t, sizeof t, "%02d", v[i]);
+            if (i == 2)
+                snprintf(t, sizeof t, "%d", v[i]);
+            canvas_fill(c, fx, y + 104, fw[i], 56, i == f ? G_NERO : G_CARTA);
+            canvas_frame(c, fx, y + 104, fw[i], 56, 2, G_NERO);
+            int tw = font_text_width(FACE_SANS_MEDIUM, 28, t);
+            font_draw_text(c, FACE_SANS_MEDIUM, 28, fx + (fw[i] - tw) / 2, ui_baseline(FACE_SANS_MEDIUM, 28, y + 104 + 10, 36),
+                           t, i == f ? G_CARTA : G_NERO, 0);
+            fx += fw[i] + 20;
+        }
+        grid_hint(a, "centro per salvare · indietro per annullare");
+        full(a, REFRESH_PARTIAL);
+        Key k = wait_key(a, NULL);
+        if (k == K_LEFT && f > 0)
+            f--;
+        else if (k == K_RIGHT && f < 2)
+            f++;
+        else if (k == K_UP || k == K_DOWN) {
+            int d = k == K_UP ? 1 : -1;
+            int lo = f == 2 ? 2000 : 1, hi = f == 0 ? dm[v[1] - 1] : f == 1 ? 12 : ymax;
+            v[f] += d;
+            if (v[f] > hi)
+                v[f] = lo;
+            if (v[f] < lo)
+                v[f] = hi;
+        } else if (k == K_SELECT) {
+            struct tm n = { 0 };
+            n.tm_mday = v[0];
+            n.tm_mon = v[1] - 1;
+            n.tm_year = v[2] - 1900;
+            n.tm_hour = 12;
+            n.tm_isdst = -1;
+            long long when = (long long)mktime(&n);
+            if (is_ghost(e)) {
+                e->last_read = when;
+                for (int i = 0; i < a->nghosts; i++)
+                    if (&a->ghosts[i] == e) {
+                        HistEntry *hh = (HistEntry *)a->ghost_hist[i];
+                        hh->finished_at = when;
+                        hh->finished_prec = 3;
+                    }
+                date_fine_set(a, e, when);
+            } else {
+                e->last_read = when;
+                library_save_positions(&a->lib, a->data);
+            }
+            log_msg("finish date set: %s -> %04d-%02d-%02d", e->title, v[2], v[1], v[0]);
+            return 1;
+        } else if (k == K_BACK || k == K_HOME || k == K_MENU)
+            return 0;
+        else if (k == K_TIMEOUT || k == K_QUIT)
+            return 0;
+    }
+}
+
 static int read_run(App *a, int p)
 {
     RList R;
@@ -4595,6 +4746,25 @@ static int read_run(App *a, int p)
             g_selected = e;
             result = GO_READER;
             goto out;
+        }
+        case K_KEYBOARD: {
+            LibEntry *e = R.b[pg->start + sel];
+            if (date_edit(a, e)) { /* the order and the year may change: the list is built again */
+                char tt[200];
+                snprintf(tt, sizeof tt, "%s", e->title);
+                rlist_free(&R);
+                rlist_build(a, &R);
+                p = 0;
+                sel = 0;
+                for (int q = 0; q < R.np; q++)
+                    for (int j = 0; j < R.pg[q].n; j++)
+                        if (!strcmp(R.b[R.pg[q].start + j]->title, tt)) {
+                            p = q;
+                            sel = j;
+                        }
+            }
+            redraw = 1;
+            continue;
         }
         case K_BACK:
         case K_HOME: result = -1; goto out;
@@ -4696,6 +4866,8 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
         i->reveal = 0;
     }
     int rows = (nd + 1 + 2) / 3;
+    if (rows < 2)
+        rows = 2; /* "Libri letti" stays at the bottom, the middle stays empty */
     layout_read(a, L, G_Y0 + rows * (G_CH + G_GY) + 12 + 7);
 }
 

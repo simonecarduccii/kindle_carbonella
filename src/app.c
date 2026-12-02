@@ -635,13 +635,6 @@ static int list_run(App *a, const char *header, const char *title, const ListIte
     }
 }
 
-static int confirm_exit(App *a)
-{
-    ListItem items[] = { { "No, resta in Carbonella", NULL }, { "Sì, torna al Kindle", NULL } };
-    Key k;
-    int r = list_run(a, a->name, "Tornare al Kindle?", items, 2, 0, &k);
-    return r == 1 || (r == -2 && (k == K_TIMEOUT || k == K_QUIT));
-}
 
 /* ------------------------------------------------------------- reader */
 
@@ -1268,7 +1261,7 @@ static void key_test(App *a);
 enum {
     S_GOALS, S_GOAL, S_YEAR, S_FONT, S_SIZE, S_LINE, S_MARGIN, S_VIEW, /* page 1, as in Figma */
     S_SHOWARCH, S_DELARCH,                                             /* page 2, v1.0.4 */
-    S_NAME, S_WIFI, S_BATTPCT, S_DATE, S_STANDBY, S_INFO,
+    S_NAME, S_WIFI, S_BATTPCT, S_DATE, S_STANDBY, S_INFO, S_EXIT,
     S_N
 };
 
@@ -1299,6 +1292,7 @@ static const SetItem SET[S_N] = {
     { 1, 0, 490, NULL, "Data e ora", 0 },
     { 1, 0, 546, NULL, "Standby automatico dopo", 1 }, /* v0.6 */
     { 1, 0, 602, NULL, "Informazioni", 0 },
+    { 1, 0, 658, NULL, "Torna al Kindle", 0 }, /* Simone, 2 Dec: Home no longer asks, the way out is here */
 };
 
 static void set_value(App *a, int i, char *out, size_t n)
@@ -1413,6 +1407,10 @@ static int settings_run(App *a)
         } else if (k == K_NEXT) {
             sel = page == 0 ? S_SHOWARCH : 0;
         } else if (k == K_SELECT || k == K_RIGHT || k == K_LEFT) {
+            if (sel == S_EXIT && (k == K_SELECT || k == K_RIGHT)) {
+                result = 2;
+                break;
+            }
             if (sel == S_SHOWARCH && (k == K_SELECT || k == K_RIGHT)) {
                 result = 3; /* the grid of the archive opens from the Home */
                 break;
@@ -4011,6 +4009,7 @@ typedef struct {
     Cell big;
     LibEntry *e;
     char cap[48];
+    int mini;           /* 98 x 131 cover of Libri letti (Figma 152:3785, 2 Dec) */
     int coll;           /* 1 collection (name in big.name), 2 "Aggiungi", 3 paper book (index in big.count), 4/5 section tabs */
     int reveal;         /* the screen scrolls to show this y with the item (its heading) */
 } SItem;
@@ -4135,6 +4134,24 @@ static void sl_small(SLayout *L, LibEntry *e, int col, float y, const char *cap,
     snprintf(i->cap, sizeof i->cap, "%s", cap);
 }
 
+#define MI_W 98
+#define MI_H 131
+#define MI_CAP 21   /* 6 px + 15 px of the caption */
+#define MI_PITCH 176 /* 131 + 21 + 24 */
+static void sl_mini(SLayout *L, LibEntry *e, int col, float y, const char *cap, int reveal)
+{
+    SItem *i = sl_item(L);
+    i->small = 1;
+    i->mini = 1;
+    i->x = 32 + col * 146; /* 4 x 98 + 3 x 48 = 536 */
+    i->y = y;
+    i->w = MI_W;
+    i->h = MI_H;
+    i->e = e;
+    i->reveal = reveal;
+    snprintf(i->cap, sizeof i->cap, "%s", cap);
+}
+
 /* "Libri letti" under the desk (152:3785): from y0, year by year and month by month, the most recent first. */
 static void layout_read(App *a, SLayout *L, float y0)
 {
@@ -4148,8 +4165,8 @@ static void layout_read(App *a, SLayout *L, float y0)
     qsort(r, nr, sizeof *r, cmp_read_recent);
     char cnt[24];
     snprintf(cnt, sizeof cnt, nr == 1 ? "1 libro" : "%d libri", nr);
-    sl_deco(L, 0, y0, "Libri letti", cnt);
-    float y = y0 + 74;
+    sl_deco(L, 0, y0 - 7, "Libri letti", cnt); /* text top at y0 + 16 */
+    float y = y0 + 56;
     int cur_year = -2, cur_month = -2, col = 0;
     float row_y = 0;
     int first_in_year = 0;
@@ -4164,20 +4181,14 @@ static void layout_read(App *a, SLayout *L, float y0)
             localtime_r(&t, &tm);
             year = tm.tm_year + 1900;
             month = prec >= 2 ? tm.tm_mon : -1;
-            if (prec >= 3)
-                snprintf(cap, sizeof cap, "%d %s %d", tm.tm_mday, MONTHS[tm.tm_mon], year);
-            else if (prec == 2)
-                snprintf(cap, sizeof cap, "%s %d", MONTHS[tm.tm_mon], year);
-            else
-                snprintf(cap, sizeof cap, "%d", year);
+            if (prec >= 3) /* the year and the month are in the headings */
+                snprintf(cap, sizeof cap, "%d %s", tm.tm_mday, MONTHS[tm.tm_mon]);
         }
         int new_year = year != cur_year, new_group = new_year || month != cur_month;
         int reveal = (int)row_y;
         if (new_group) {
             if (cur_year != -2)
-                y = row_y + SM_H + 6 + 15 + 16 - 16 + 16; /* after the captions of the last row */
-            else
-                y = y + 16 + 28; /* first heading, as in 152:3785 */
+                y = row_y + MI_H + MI_CAP + 24; /* after the captions of the last row */
             if (new_year) {
                 char ys[16];
                 if (year < 0)
@@ -4200,9 +4211,9 @@ static void layout_read(App *a, SLayout *L, float y0)
                 }
                 char yc[24];
                 snprintf(yc, sizeof yc, ny == 1 ? "1 libro" : "%d libri", ny);
-                sl_deco(L, 1, y, ys, yc);
+                sl_deco(L, 1, y + 12, ys, yc);
                 reveal = (int)y;
-                y += 36 + 2 + 16; /* text 30 + 6, line 2, 16 under the line */
+                y += 51; /* padding 12, text 30, 6, line 2 */
                 cur_year = year;
                 cur_month = -2;
             }
@@ -4211,14 +4222,14 @@ static void layout_read(App *a, SLayout *L, float y0)
                     char ms[24];
                     snprintf(ms, sizeof ms, "%s", MONTHS[month]);
                     ms[0] = (char)toupper((unsigned char)ms[0]);
-                    sl_deco(L, 2, y, ms, "");
+                    sl_deco(L, 2, y + 8, ms, "");
                     if (!first_in_year)
                         reveal = (int)y;
-                    y += 23 + 12;
+                    y += 37; /* padding 8 and 6 */
                 } else if (!new_year && cur_month != -2) {
-                    sl_deco(L, 2, y, "Mese non indicato", "");
+                    sl_deco(L, 2, y + 8, "Mese non indicato", "");
                     reveal = (int)y;
-                    y += 23 + 12;
+                    y += 37;
                 }
                 cur_month = month;
             }
@@ -4227,14 +4238,14 @@ static void layout_read(App *a, SLayout *L, float y0)
             first_in_year = 0;
         } else if (col == 4) {
             col = 0;
-            row_y += SM_PITCH;
+            row_y += MI_PITCH;
             reveal = (int)row_y;
         }
-        sl_small(L, r[i], col, row_y, cap, new_group ? reveal : (int)row_y);
+        sl_mini(L, r[i], col, row_y, cap, new_group ? reveal : (int)row_y);
         L->it[L->n - 1].reveal = col == 0 && !new_group ? (int)row_y : L->it[L->n - 1].reveal;
         col++;
     }
-    L->total = nr ? (int)(row_y + SM_H + 6 + 15 + 24) : (int)(y + 24);
+    L->total = nr ? (int)(row_y + MI_H + MI_CAP + 24) : (int)(y + 24);
     free(r);
 }
 
@@ -4265,7 +4276,7 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
         i->reveal = 0;
     }
     int rows = (nd + 1 + 2) / 3;
-    layout_read(a, L, G_Y0 + rows * (G_CH + G_GY) + 12);
+    layout_read(a, L, G_Y0 + rows * (G_CH + G_GY) + 12 + 7);
 }
 
 /* The two sections of the Libreria (Figma 152:3853, 154:4034, 154:4137): "Sezioni" row under the title. */
@@ -4371,6 +4382,18 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
     }
     if (!it->small) {
         draw_cell(a, &it->big, it->x, y, focus);
+        return;
+    }
+    if (it->mini) {
+        canvas_fill(c, x - 2, yy - 2, MI_W + 4, MI_H + MI_CAP + 6, G_CARTA);
+        canvas_noclip(c);
+        cover_draw(c, x + 4, yy + 4, 90, 123, it->e->title, it->e->author, it->e->publisher, 0);
+        if (focus)
+            canvas_frame(c, x, yy, MI_W, MI_H, 3, G_NERO);
+        else if (is_ghost(it->e))
+            dashed2(c, x, yy, MI_W, MI_H, G_NERO);
+        if (it->cap[0])
+            font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + MI_H + 6, 15), it->cap, G_NERO, MI_W + 48);
         return;
     }
     canvas_fill(c, x - 2, yy - 2, SM_W + 4, SM_H + SM_CAP + 6, G_CARTA);
@@ -4488,13 +4511,14 @@ static int sl_vertical(const SLayout *L, int cur, int dir)
 static int sl_scroll_for(App *a, const SLayout *L, int sel, int scroll)
 {
     const SItem *it = &L->it[sel];
-    int top = it->reveal - 52, bot = (int)it->y + it->h + SM_CAP - (a->H - 10);
+    int cap = it->mini ? MI_CAP : SM_CAP;
+    int top = it->reveal - 52, bot = (int)it->y + it->h + cap - (a->H - 10);
     /* Pages, not lines (Simone, 2 Dec): going down the item lands at the top with its heading, so the next
      * rows are already on screen; going up it lands at the bottom, with the rows above it. No scroll while
      * moving inside the three rows (each scroll is a partial refresh of the whole screen). */
     if (it->reveal - scroll < 52)
         scroll = it->small ? (bot < top ? bot : top) : top;
-    else if ((int)it->y + it->h + (it->small ? SM_CAP : 20) - scroll > a->H - 10)
+    else if ((int)it->y + it->h + (it->small ? cap : 20) - scroll > a->H - 10)
         scroll = it->small ? top : bot;
     int max = L->total - a->H;
     if (scroll > max)
@@ -4660,13 +4684,11 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             if (!home)
                 goto out;
             break;
-        case K_HOME:
+        case K_HOME: /* Simone, 2 Dec: no more "Tornare al Kindle?": Home takes him to the desk */
             if (!home)
                 goto out;
-            if (confirm_exit(a)) {
-                result = GO_EXIT;
-                goto out;
-            }
+            sel = 0;
+            scroll = 0;
             redraw = 1;
             continue;
         case K_MENU: {
@@ -4710,8 +4732,8 @@ static int shelf_run(App *a, int home, LibEntry *focus)
         if (sel == old)
             continue;
         scroll = sl_scroll_for(a, &L, sel, scroll);
-        if (scroll != old_scroll) {
-            redraw = 2;
+        if (scroll != old_scroll) { /* a page change: one full refresh, never a partial scroll */
+            redraw = 1;
             continue;
         }
         sl_draw_item(a, &L.it[old], scroll, 0);
@@ -4825,15 +4847,9 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
             if (folder || read_view)
                 goto out;
             break;
-        case K_HOME:
-            if (folder || read_view)
-                goto out;
-            if (confirm_exit(a)) {
-                result = GO_EXIT;
-                goto out;
-            }
-            redraw = 1;
-            continue;
+        case K_HOME: /* to the desk, without asking */
+            result = folder || read_view ? -1 : GO_LIBRARY;
+            goto out;
         case K_MENU: {
             int m = home_menu(a, cells[sel].kind == CELL_BOOK && !is_ghost(cells[sel].e) ? cells[sel].e : NULL, folder, HM_LEGACY);
             if (m == 4 && (g_selected = clippings_entry(a))) { /* "Mostra sottolineature" */

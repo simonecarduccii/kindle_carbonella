@@ -45,3 +45,9 @@ Il front end ha implementato la data di fine in un altro modo, ora disegnato in 
 - Il pannello con le righe Giorno/Mese/Anno va in Evoluzione › Superati (175:3677), mai implementato.
 - Dati (back end): libri con EPUB in posizioni.tsv (last_read), libri solo nello storico con date_fine_set.
 - Tacche capitoli: il codice le fa bianche 2×3 sulla barra, come il disegno di Simone.
+
+## Correzione (21:46): resta il pannello a righe
+Front end e design si erano incrociati. Il codice finale (80b5e30) usa il **pannello a righe**: centro su un
+libro in Libri letti apre "Apri il libro", "Giorno ‹ 28 ›", "Mese ‹ novembre ›", "Anno ‹ 2026 ›",
+"Salva la data". In Figma è di nuovo la versione attuale: pannello 176:4127 nella schermata 172:4135.
+Il riquadro a tre campi con il tasto Aa (854bfb2) è in Evoluzione › Superati (176:3657).

@@ -311,6 +311,7 @@ typedef struct {
     int print_pages;
     int print_pages_epub;  /* the EPUB page list alone (cached in libreria.tsv) */
     char *print_edition;   /* "Einaudi 2011, ISBN …" from pagine_carta.tsv, "" if unknown */
+    int desk;              /* "Scrivania" (books in evidence on the Home): 1..DESK_MAX = its place, 0 = no */
 } LibEntry;
 
 /* A book of Simone's reading history (dati/storico.tsv), with or without its EPUB on the Kindle. */
@@ -338,6 +339,23 @@ int print_pages_set(const char *data_dir, LibEntry *e, int pages);
 void library_save_positions(const Library *lib, const char *data_dir);
 LibEntry *library_find(Library *lib, const char *path);
 void reading_log(const char *data_dir, const char *path, long long start, long long end, int pages);
+
+/* Key to sort books by the author's surname, then first name, then title (Simone, 2 Dec 2026: the
+ * library "ordinata per cognome autore"). "Andrea De Carlo" -> "de carlo andrea", "Alessandro D'Avenia"
+ * -> "d avenia alessandro", "J.D. Salinger" -> "salinger j d"; no author: the title. Accents folded,
+ * lowercase, so strcmp() on two keys gives the order. Returns out. */
+char *author_sort_key(const char *author, const char *title, char *out, size_t n);
+
+/* "Scrivania": the 5-6 books Simone keeps in evidence on the Home (dati/scrivania.tsv, one book per
+ * line, title <TAB> author, in the order chosen; matched by title and author, so a book stays on the
+ * desk when it changes collection). library_scan() fills LibEntry.desk. */
+#define DESK_MAX 6
+/* Puts the book on the desk (last place) or takes it off. 0 = done, -1 = the desk is full (DESK_MAX),
+ * -2 = could not write the file. */
+int desk_set(Library *lib, const char *data_dir, LibEntry *e, int on);
+/* Moves a book on the desk to place 1..count (the others slide). 0 = done. */
+int desk_move(Library *lib, const char *data_dir, LibEntry *e, int place);
+int desk_count(const Library *lib);
 
 /* -------------------------------------------------------- ricevi libri */
 

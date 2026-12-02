@@ -31,3 +31,15 @@ Tempo: circa 15 minuti (design).
   cambiano carattere/dimensione/margini. La numerazione è proporzionale ai byte del testo, con l'ultima
   pagina = N; non è un'impaginazione completa all'apertura (sul K4 costerebbe secondi per libro).
   Se Simone vuole il numero esatto, si fa come seconda fase.
+
+## Decisione di Simone (17:56): "Impagino… 40%" alla prima apertura
+Il back end (58cbeb8) sa fare il conto esatto delle pagine, ma la prima volta ci vogliono alcuni secondi.
+Simone ha scelto di aspettare: alla prima apertura con una certa impaginazione compare la schermata
+02 · Lettura · Impagino (169:3726), poi il totale è esatto e non cambia mai; dalle volte dopo è salvato.
+- "Impagino… 40%" Plex Sans SemiBold 28 centrato (y340), percentuale aggiornata a passi di 10%
+  (ogni aggiornamento è un ridisegno parziale, solo testo e barra).
+- Sotto, Regular 18/26 centrato: "Conto le pagine di <Titolo>." / "Succede solo la prima volta."
+- Barra 504×3 a x48 (Velo), parte fatta in Grafite, come la barra di lettura.
+- In fondo Mono 12 Grafite: "indietro per annullare" (torna alla schermata precedente).
+
+![Impagino](img/2026-12-02-impagino.png)

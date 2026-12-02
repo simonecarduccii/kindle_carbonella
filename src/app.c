@@ -3321,6 +3321,128 @@ static void empty_home(App *a)
     full(a, REFRESH_FULL);
 }
 
+
+/* ------------------------------------------------------------ desk ("scrivania", Simone 2 Dec) */
+
+/* The 5-6 books Simone keeps on the Home: dati/scrivania.tsv, one book path per line, in order.
+ * Without the file: the books being read, most recent first. */
+#define DESK_MAX 6
+
+static int desk_load(App *a, LibEntry **out)
+{
+    char path[700];
+    snprintf(path, sizeof path, "%s/scrivania.tsv", a->data);
+    FILE *f = fopen(path, "r");
+    int n = 0;
+    if (f) {
+        char line[1100];
+        while (n < DESK_MAX && fgets(line, sizeof line, f)) {
+            line[strcspn(line, "\r\n")] = 0;
+            LibEntry *e = line[0] ? library_find(&a->lib, line) : NULL;
+            int dup = 0;
+            for (int i = 0; i < n; i++)
+                dup |= out[i] == e;
+            if (e && !dup)
+                out[n++] = e;
+        }
+        fclose(f);
+        return n;
+    }
+    for (int k = 0; k < DESK_MAX; k++) { /* no file yet: the books in progress */
+        LibEntry *best = NULL;
+        for (int i = 0; i < a->lib.n; i++) {
+            LibEntry *e = &a->lib.e[i];
+            if (e->percent < 0 || e->percent >= 100)
+                continue;
+            int used = 0;
+            for (int j = 0; j < n; j++)
+                used |= out[j] == e;
+            if (!used && (!best || e->last_read > best->last_read))
+                best = e;
+        }
+        if (!best)
+            break;
+        out[n++] = best;
+    }
+    return n;
+}
+
+static void desk_save(App *a, LibEntry **d, int n)
+{
+    char path[700], tmp[720];
+    snprintf(path, sizeof path, "%s/scrivania.tsv", a->data);
+    snprintf(tmp, sizeof tmp, "%s.nuovo", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f)
+        return;
+    for (int i = 0; i < n; i++)
+        fprintf(f, "%s\n", d[i]->path);
+    fclose(f);
+    rename(tmp, path);
+}
+
+static int on_desk(App *a, const LibEntry *e)
+{
+    LibEntry *d[DESK_MAX];
+    int n = desk_load(a, d);
+    for (int i = 0; i < n; i++)
+        if (d[i] == e)
+            return 1;
+    return 0;
+}
+
+/* "Metti sulla scrivania" / "Togli dalla scrivania". Returns 1 if the desk changed, 0 if it is full. */
+static int desk_toggle(App *a, LibEntry *e)
+{
+    LibEntry *d[DESK_MAX];
+    int n = desk_load(a, d);
+    for (int i = 0; i < n; i++)
+        if (d[i] == e) {
+            memmove(&d[i], &d[i + 1], (size_t)(n - i - 1) * sizeof *d);
+            desk_save(a, d, n - 1);
+            log_msg("desk: removed %s", e->path);
+            return 1;
+        }
+    if (n >= DESK_MAX)
+        return 0;
+    d[n++] = e;
+    desk_save(a, d, n);
+    log_msg("desk: added %s", e->path);
+    return 1;
+}
+
+/* Surname of "Nome Cognome" for the Libreria order: the last word, or the last two when the one before
+ * is a capitalised particle ("Erri De Luca" under "De Luca", as Italian shelves do). */
+static const char *surname_of(const char *author)
+{
+    if (!author || !*author)
+        return "";
+    const char *last = strrchr(author, ' ');
+    if (!last)
+        return author;
+    /* Italian habit: "De Luca", "Di Paolo", "Da Ponte" file under the particle, capitalised */
+    const char *p = last;
+    while (p > author && p[-1] == ' ')
+        p--;
+    const char *w = p;
+    while (w > author && w[-1] != ' ')
+        w--;
+    static const char *PART[] = { "De", "Di", "Da", "Del", "Della", "Dal", "La", "Lo", "Van", "Von", "Le", NULL };
+    for (int i = 0; PART[i]; i++)
+        if ((size_t)(p - w) == strlen(PART[i]) && strncmp(w, PART[i], (size_t)(p - w)) == 0)
+            return w;
+    return last + 1;
+}
+
+static int cmp_by_surname(const LibEntry *x, const LibEntry *y)
+{
+    int c = strcasecmp(surname_of(x->author), surname_of(y->author));
+    if (c)
+        return c;
+    c = strcasecmp(x->author ? x->author : "", y->author ? y->author : "");
+    return c ? c : strcasecmp(x->title ? x->title : "", y->title ? y->title : "");
+}
+
 /* ------------------------------------------------- collections, to-read */
 
 #define COLL_MARK ".carbonella-raccolta" /* marks a folder made with "Crea nuova raccolta" */

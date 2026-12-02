@@ -22,3 +22,12 @@ Tempo: circa 15 minuti (design).
 
 ![Piede con capitoli](img/2026-12-02-barra-capitoli.png)
 ![Lettura](img/2026-12-02-lettura-capitoli.png)
+
+## Allineamento con il codice (17:55)
+- Puntini: il front end li ha fatti come in Figma (4×4 neri, 2px sotto la barra), con in più la regola
+  "al massimo uno ogni 6 px" (se due fini capitolo sono troppo vicine si disegna solo il primo).
+  Aggiunta alla descrizione del componente Piede 13:1081.
+- Totale pagine: FISSO per libro e impaginazione, calcolato una volta e salvato, ricalcolato solo se
+  cambiano carattere/dimensione/margini. La numerazione è proporzionale ai byte del testo, con l'ultima
+  pagina = N; non è un'impaginazione completa all'apertura (sul K4 costerebbe secondi per libro).
+  Se Simone vuole il numero esatto, si fa come seconda fase.

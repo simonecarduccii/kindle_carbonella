@@ -811,8 +811,7 @@ static void draw_page(App *a)
             if (x - last_x < 6) /* tiny chapters: not on top of each other */
                 continue;
             last_x = x;
-            canvas_disc(&a->cv, x, by + 1.5f, 4.0f, G_CARTA); /* white ring: readable on both parts of the bar */
-            canvas_disc(&a->cv, x, by + 1.5f, 2.5f, G_NERO);
+            canvas_fill(&a->cv, x - 2, by + 5, 4, 4, G_NERO); /* 4 x 4 black, 2 px under the bar (Figma 167:3642) */
         }
     }
 }

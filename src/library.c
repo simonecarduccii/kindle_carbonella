@@ -8,6 +8,7 @@
  *   posizioni.tsv  last position, percentage and estimated pages of every book
  *   letture.tsv    reading sessions (start, end, pages): the base for the "Obiettivi" screen
  *   pagine_carta.tsv  (optional) pages of the paper edition, wins over the copy shipped with Carbonella
+ *   cartacei.tsv   (optional) Simone's paper books at home: titolo, autore, editore, pagine, ISBN, dove
  *   scrivania.tsv  (optional) the books in evidence on the Home, in order: titolo, autore
  *   storico.tsv    (optional) books read before Carbonella: titolo, autore, editore, finito il
  *                  (AAAA-MM-GG, or AAAA-MM, or AAAA), pagine, voto (0-5), ISBN
@@ -490,6 +491,151 @@ int desk_move(Library *lib, const char *data_dir, LibEntry *e, int place)
     return desk_save(lib, data_dir);
 }
 
+/* ------------------------------------------------------- libri cartacei */
+
+/* dati/cartacei.tsv: the paper books Simone has at home, to fill in by hand (Simone, 2 Dec 2026: "una
+ * sezione con tutti i libri veri che ho in cartaceo, la teniamo da compilare"). One book per line:
+ * titolo <TAB> autore <TAB> editore <TAB> pagine <TAB> ISBN <TAB> dove (scaffale), '#' comments; only the
+ * title is required. A book whose EPUB is on the Kindle is linked to it by title and author, and its
+ * pages become the paper pages of the EPUB when it has none. Called after the library is sorted. */
+static int cmp_paper(const void *a, const void *b)
+{
+    const PaperEntry *x = a, *y = b;
+    char kx[512], ky[512];
+    author_sort_key(x->author, x->title, kx, sizeof kx);
+    author_sort_key(y->author, y->title, ky, sizeof ky);
+    return strcmp(kx, ky);
+}
+
+static void paper_load(Library *lib, const char *data_dir)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/cartacei.tsv", data_dir);
+    char *data = read_file(path, NULL);
+    if (!data)
+        return;
+    int cap = 0, linked = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "\r")] = 0;
+        if (line[0] == '#' || !line[0])
+            continue;
+        char *f[6] = { 0 };
+        int nf = split_tsv(line, f, 6);
+        if (nf < 1 || !f[0][0])
+            continue;
+        if (lib->npaper == cap) {
+            cap = cap ? cap * 2 : 64;
+            lib->paper = xrealloc(lib->paper, cap * sizeof(PaperEntry));
+        }
+        PaperEntry *b = &lib->paper[lib->npaper++];
+        memset(b, 0, sizeof *b);
+        b->title = xstrdup(f[0]);
+        book_clean_title(b->title);
+        b->author = normalize_author(xstrdup(nf > 1 ? f[1] : ""), "");
+        b->publisher = xstrdup(nf > 2 ? f[2] : "");
+        b->pages = nf > 3 ? atoi(f[3]) : 0;
+        if (b->pages < 0)
+            b->pages = 0;
+        b->isbn = xstrdup(nf > 4 ? f[4] : "");
+        b->place = xstrdup(nf > 5 ? f[5] : "");
+        char kt[256], ka[256];
+        match_key(b->title, kt, sizeof kt);
+        match_key(b->author, ka, sizeof ka);
+        for (int i = 0; i < lib->n && !b->book; i++) {
+            LibEntry *e = &lib->e[i];
+            char et[256], ea[256];
+            match_key(e->title, et, sizeof et);
+            match_key(e->author, ea, sizeof ea);
+            if (strcmp(kt, et) || (ka[0] && ea[0] && strcmp(ka, ea)))
+                continue;
+            b->book = e;
+            linked++;
+            if (!e->print_pages && b->pages > 0)
+                e->print_pages = b->pages;
+        }
+    }
+    free(data);
+    qsort(lib->paper, lib->npaper, sizeof(PaperEntry), cmp_paper);
+    log_msg("library: %d paper books, %d with their EPUB", lib->npaper, linked);
+}
+
+static int paper_save(const Library *lib, const char *data_dir)
+{
+    size_t cap = 512, n = 0;
+    for (int i = 0; i < lib->npaper; i++) {
+        const PaperEntry *b = &lib->paper[i];
+        cap += strlen(b->title) + strlen(b->author) + strlen(b->publisher) + strlen(b->isbn) + strlen(b->place) + 24;
+    }
+    char *buf = xmalloc(cap);
+    n += snprintf(buf, cap, "# Libri cartacei di Simone (a casa). Una riga per libro, serve solo il titolo.\n"
+                            "# titolo<TAB>autore<TAB>editore<TAB>pagine<TAB>ISBN<TAB>dove\n");
+    for (int i = 0; i < lib->npaper; i++) {
+        const PaperEntry *b = &lib->paper[i];
+        n += snprintf(buf + n, cap - n, "%s\t%s\t%s\t", b->title, b->author, b->publisher);
+        n += b->pages > 0 ? snprintf(buf + n, cap - n, "%d", b->pages) : 0;
+        n += snprintf(buf + n, cap - n, "\t%s\t%s\n", b->isbn, b->place);
+    }
+    char path[1024];
+    snprintf(path, sizeof path, "%s/cartacei.tsv", data_dir);
+    int rc = write_file_atomic(path, buf, n);
+    free(buf);
+    log_msg("paper books: %d saved (rc %d)", lib->npaper, rc);
+    return rc == 0 ? 0 : -2;
+}
+
+/* Tabs and newlines would break the file: they become spaces. */
+static char *paper_field(const char *s)
+{
+    char *d = xstrdup(s ? s : "");
+    for (char *p = d; *p; p++)
+        if (*p == '\t' || *p == '\n' || *p == '\r')
+            *p = ' ';
+    return d;
+}
+
+int paper_add(Library *lib, const char *data_dir, const char *title, const char *author, const char *publisher, int pages)
+{
+    if (!title || !*title)
+        return -1;
+    lib->paper = xrealloc(lib->paper, (lib->npaper + 1) * sizeof(PaperEntry));
+    PaperEntry *b = &lib->paper[lib->npaper++];
+    memset(b, 0, sizeof *b);
+    b->title = paper_field(title);
+    b->author = normalize_author(paper_field(author), "");
+    b->publisher = paper_field(publisher);
+    b->pages = pages > 0 ? pages : 0;
+    b->isbn = xstrdup("");
+    b->place = xstrdup("");
+    char kt[256], ka[256];
+    match_key(b->title, kt, sizeof kt);
+    match_key(b->author, ka, sizeof ka);
+    for (int i = 0; i < lib->n && !b->book; i++) {
+        char et[256], ea[256];
+        match_key(lib->e[i].title, et, sizeof et);
+        match_key(lib->e[i].author, ea, sizeof ea);
+        if (!strcmp(kt, et) && (!ka[0] || !ea[0] || !strcmp(ka, ea)))
+            b->book = &lib->e[i];
+    }
+    qsort(lib->paper, lib->npaper, sizeof(PaperEntry), cmp_paper);
+    return paper_save(lib, data_dir);
+}
+
+int paper_remove(Library *lib, const char *data_dir, int index)
+{
+    if (index < 0 || index >= lib->npaper)
+        return -1;
+    PaperEntry *b = &lib->paper[index];
+    free(b->title);
+    free(b->author);
+    free(b->publisher);
+    free(b->isbn);
+    free(b->place);
+    memmove(b, b + 1, (lib->npaper - index - 1) * sizeof(PaperEntry));
+    lib->npaper--;
+    return paper_save(lib, data_dir);
+}
+
 /* "2019-03-07", "2019-03" or "2019" -> local noon of that day (the 1st of the month, 1 January). */
 static long long parse_day(const char *s, int *prec)
 {
@@ -686,6 +832,7 @@ void library_scan(Library *lib, const char *books_dir, const char *data_dir, con
         hp[i] = lib->hist[i].book ? lib->hist[i].book->path : NULL;
     qsort(lib->e, lib->n, sizeof(LibEntry), cmp_entries);
     desk_load(lib, data_dir);
+    paper_load(lib, data_dir);
     for (int i = 0; i < lib->nhist; i++)
         lib->hist[i].book = hp[i] ? library_find(lib, hp[i]) : NULL;
     free(hp);
@@ -736,6 +883,14 @@ void library_free(Library *lib)
         free(lib->e[i].publisher);
         free(lib->e[i].print_edition);
     }
+    for (int i = 0; i < lib->npaper; i++) {
+        free(lib->paper[i].title);
+        free(lib->paper[i].author);
+        free(lib->paper[i].publisher);
+        free(lib->paper[i].isbn);
+        free(lib->paper[i].place);
+    }
+    free(lib->paper);
     for (int i = 0; i < lib->nhist; i++) {
         free(lib->hist[i].title);
         free(lib->hist[i].author);

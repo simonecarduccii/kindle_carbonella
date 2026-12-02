@@ -58,3 +58,20 @@ Un libro tolto dal Kindle esce dalla scrivania al salvataggio successivo.
 
 Prova (AddressSanitizer e UBSan puliti): scrivania con due libri presenti e uno che non esiste, poi
 aggiungi, sposta al primo posto, togli, aggiungi: file e posti giusti.
+
+## Libri cartacei: `dati/cartacei.tsv`
+
+Simone: "mi piacerebbe tenere una sezione con tutti i libri veri che ho in cartaceo, la teniamo da
+compilare [...] poi una sezione con la libreria del kindle in cui metto i libri epub". La Libreria
+Kindle sono gli EPUB in `/mnt/us/documents` (ci arrivano anche quelli di Ricevi libri). I cartacei
+sono un elenco senza file, da compilare piano piano.
+
+- File: `dati/cartacei.tsv`, una riga per libro: titolo, autore, editore, pagine, ISBN, dove (scaffale).
+  Serve solo il titolo. Se il file non c'è, la sezione è vuota.
+- `Library.paper` / `npaper`, ordinati per cognome (`author_sort_key`). Se l'EPUB dello stesso libro è
+  sul Kindle, `book` punta a lui e le pagine del cartaceo diventano le sue pagine di carta.
+- `paper_add(lib, dati, titolo, autore, editore, pagine)` e `paper_remove(lib, dati, indice)`.
+
+Prova (AddressSanitizer e UBSan puliti): righe complete, incomplete, vuote e con "Cognome, Nome";
+due libri collegati agli EPUB; aggiunta con un tab nel titolo (diventa spazio), aggiunta senza titolo
+rifiutata, rimozione e indice sbagliato.

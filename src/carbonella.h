@@ -324,11 +324,22 @@ typedef struct {
     LibEntry *book;        /* its EPUB in the library, NULL if not on the Kindle */
 } HistEntry;
 
+/* A paper book Simone owns at home (dati/cartacei.tsv, "Libri cartacei"), with or without its EPUB. */
+typedef struct {
+    char *title, *author, *publisher;
+    int pages;      /* pages of his copy, 0 = unknown */
+    char *isbn;     /* "" if unknown */
+    char *place;    /* where it is at home (shelf, room), "" if unknown */
+    LibEntry *book; /* its EPUB in the library, NULL if not on the Kindle */
+} PaperEntry;
+
 typedef struct {
     LibEntry *e;
     int n, cap;
     HistEntry *hist; /* reading history, newest first */
     int nhist;
+    PaperEntry *paper; /* paper books at home, by author's surname (author_sort_key) */
+    int npaper;
 } Library;
 
 /* base_dir: where carbonella.conf and the shipped pagine_carta.tsv are (dati/pagine_carta.tsv wins). */
@@ -356,6 +367,13 @@ int desk_set(Library *lib, const char *data_dir, LibEntry *e, int on);
 /* Moves a book on the desk to place 1..count (the others slide). 0 = done. */
 int desk_move(Library *lib, const char *data_dir, LibEntry *e, int place);
 int desk_count(const Library *lib);
+
+/* "Libri cartacei": dati/cartacei.tsv, Library.paper (ordered by surname). library_scan() reads it.
+ * paper_add: only the title is required (NULL or "" for the rest, pages 0 = unknown); the list stays in
+ * surname order, so the new book's index can change. paper_remove: by index in Library.paper.
+ * 0 = done, -1 = bad argument, -2 = could not write the file. */
+int paper_add(Library *lib, const char *data_dir, const char *title, const char *author, const char *publisher, int pages);
+int paper_remove(Library *lib, const char *data_dir, int index);
 
 /* -------------------------------------------------------- ricevi libri */
 

@@ -1,0 +1,174 @@
+# Pannello Carbonella: contratto dati del backend (tappa 1)
+
+Stato: **bozza da approvare**. Nessun codice del servizio finché non c'è il via.
+Tutti i dati negli esempi sono **finti**.
+
+## Principi
+
+- Python 3, **solo libreria standard**, come il Running Coach (`ThreadingHTTPServer`, `Cache-Control: no-store`, controllo dell'header `Host`).
+- **Sola lettura.** Il servizio accetta solo `GET` (altri metodi: `405`). Non scrive su `dati/`, su `~/backup-kindle` né altrove.
+- **Mai verso il Kindle:** nessun SSH, nessuna connessione a `192.168.15.244` o simili. Lo stato del Kindle si ricava solo da file locali.
+- **Libri nuovi:** solo l'elenco dei nomi in `~/Libri-Kindle` (`os.scandir`): i file non vengono aperti, letti né toccati.
+- **Dati personali mai nel git:** `dati/` è già in `.gitignore`; i test usano solo dati finti in cartelle temporanee.
+
+## Indirizzo
+
+- `http://127.0.0.1:8770` (solo loopback, mai `0.0.0.0`). Porta configurabile con `CARBONELLA_PORT`.
+- Header `Host` ammessi: `127.0.0.1:8770`, `localhost:8770`; altrimenti `403`.
+- Risposte: `application/json; charset=utf-8`, UTF-8, `Cache-Control: no-store`.
+
+## Fonti (lette in sola lettura)
+
+| Variabile | Default | Contenuto |
+|---|---|---|
+| `CARBONELLA_DATI` | `<repo>/dati` | `libreria.tsv`, `letture.tsv`, `posizioni.tsv`, `storico.tsv`, `voti.tsv`, `consigli.tsv` |
+| `CARBONELLA_BACKUP` | `~/backup-kindle` | cartelle `carbonella-AAAAMMGG-HHMM/carbonella/dati/` (stesso formato) e `sistema-…` |
+| `CARBONELLA_LIBRI` | `~/Libri-Kindle` | cartella dei libri nuovi, solo elenco |
+
+Se un file in `dati/` manca, si usa lo stesso file dell'ultimo backup `carbonella-*` (il campo `fonte` lo dice).
+Se non c'è in nessuno dei due posti, la lista è vuota e compare un avviso in `avvisi`.
+
+Formati TSV (da `src/library.c`; righe che iniziano con `#` ignorate, righe malformate saltate e contate in `avvisi`):
+
+- `libreria.tsv`: `percorso, dimensione, mtime, titolo, autore, byte_testo, editore, pagine_stampa`
+- `posizioni.tsv`: `percorso, spine, pos, percentuale, ultima_lettura(epoch), pagine`
+- `letture.tsv`: `inizio(epoch), fine(epoch), pagine, percorso`
+- `storico.tsv`: `titolo, autore, editore, finito_il(AAAA-MM-GG|AAAA-MM|AAAA), pagine, voto(0-5), isbn`
+- `voti.tsv`: `titolo, autore, voto(mezzi punti 0..10)`; vince sul voto dello storico (×2).
+
+**Raccolte:** sono le sotto-cartelle di `/mnt/us/documents/` nel percorso del libro
+(`/mnt/us/documents/Filosofia/x.epub` → raccolta `Filosofia`); libro nella radice → `raccolta: null`.
+Le raccolte vuote create sul Kindle (marcatore `.carbonella-raccolta`) non sono nei TSV e quindi non compaiono.
+
+## Endpoint
+
+### `GET /api/stato`
+
+Stato del servizio e dei dati. **Non contatta il Kindle**: `kindle.raggiungibile` è sempre `false`,
+`kindle.motivo` lo spiega, e l'età dei dati si legge dagli ultimi file/backup.
+
+```json
+{
+  "servizio": {"nome": "carbonella-pannello", "versione": "0.1", "sola_lettura": true, "ora": "2026-12-09T14:30:00+01:00"},
+  "kindle": {
+    "raggiungibile": false,
+    "motivo": "Il servizio non chiama mai il Kindle: mostra gli ultimi dati salvati sul Mac.",
+    "ultimo_backup": "2026-12-09T12:41:00+01:00"
+  },
+  "dati": {
+    "fonte": "dati",
+    "aggiornati_il": "2026-12-09T12:41:00+01:00",
+    "libri_in_libreria": 3,
+    "libri_letti": 2,
+    "libri_nuovi_da_caricare": 2
+  },
+  "avvisi": []
+}
+```
+
+`dati.fonte`: `"dati"` | `"backup"` | `"assente"`. `aggiornati_il` = mtime più recente dei file usati (`null` se assenti).
+
+### `GET /api/libreria`
+
+Libri presenti sul Kindle secondo l'ultima copia dei dati, con posizione di lettura. Ordine: ultima lettura decrescente, poi titolo.
+
+```json
+{
+  "fonte": "dati",
+  "totale": 2,
+  "libri": [
+    {
+      "id": "a1b2c3d4e5f6",
+      "titolo": "Il Libro di Prova",
+      "autore": "Anna Finta",
+      "editore": "Edizioni Esempio",
+      "raccolta": "Filosofia",
+      "percorso": "/mnt/us/documents/Filosofia/prova.epub",
+      "pagine": 210,
+      "percentuale": 35,
+      "ultima_lettura": "2026-12-08T21:10:00+01:00",
+      "stato": "in_lettura"
+    },
+    {
+      "id": "0f9e8d7c6b5a",
+      "titolo": "Appunti Finti",
+      "autore": "",
+      "editore": "",
+      "raccolta": null,
+      "percorso": "/mnt/us/documents/appunti.txt",
+      "pagine": null,
+      "percentuale": 0,
+      "ultima_lettura": null,
+      "stato": "non_iniziato"
+    }
+  ],
+  "raccolte": [{"nome": "Filosofia", "libri": 1}],
+  "avvisi": []
+}
+```
+
+- `id`: primi 12 caratteri esadecimali di `sha1(percorso)`; stabile e senza dati personali.
+- `stato`: `non_iniziato` (0%), `in_lettura` (1–99%), `finito` (100%).
+- `autore`/`editore` vuoti: stringa vuota. `pagine`, `ultima_lettura` assenti: `null`.
+
+### `GET /api/letti`
+
+Libri letti: lo `storico.tsv`, con voto da `voti.tsv` se c'è. Ordine: data di fine decrescente.
+Parametri opzionali: `?anno=2026`.
+
+```json
+{
+  "totale": 2,
+  "libri": [
+    {"titolo": "Il Libro di Prova", "autore": "Anna Finta", "editore": "Edizioni Esempio",
+     "finito_il": "2026-11-16", "precisione": "giorno", "pagine": 210, "voto": 4.5, "isbn": null},
+    {"titolo": "Romanzo Inventato", "autore": "Bruno Immaginario", "editore": "",
+     "finito_il": "2026-08", "precisione": "mese", "pagine": null, "voto": null, "isbn": null}
+  ],
+  "per_anno": {"2026": 2},
+  "avvisi": []
+}
+```
+
+- `precisione`: `giorno` | `mese` | `anno` (dal formato di `finito_il`; data assente: `null`).
+- `voto`: da 0 a 5 a mezzi punti (`voti.tsv` ÷ 2, oppure stelle dello storico); `null` se manca.
+- Associazione voto ↔ libro: titolo + autore, confronto senza maiuscole.
+
+### `GET /api/nuovi`
+
+Solo l'**elenco dei nomi** dei file in `CARBONELLA_LIBRI` (non ricorsivo, niente file nascosti). Nessuna apertura, lettura del contenuto o metadato del libro.
+
+```json
+{
+  "cartella_presente": true,
+  "totale": 2,
+  "file": [
+    {"nome": "libro-nuovo-uno.epub", "estensione": "epub", "byte": 482113, "modificato": "2026-12-07T18:02:00+01:00"},
+    {"nome": "libro-nuovo-due.txt", "estensione": "txt", "byte": 9120, "modificato": "2026-12-01T09:15:00+01:00"}
+  ],
+  "avvisi": []
+}
+```
+
+Dimensione e data vengono da `stat()` sulla voce (non apre il file). Cartella assente: `cartella_presente: false`, `file: []`, avviso.
+
+## Errori
+
+Corpo sempre JSON: `{"errore": "codice", "messaggio": "testo breve in italiano"}`.
+
+| Caso | Stato | `errore` |
+|---|---|---|
+| percorso sconosciuto | 404 | `non_trovato` |
+| metodo diverso da GET | 405 | `metodo_non_ammesso` |
+| `Host` non ammesso | 403 | `host_non_ammesso` |
+| parametro non valido (es. `anno=abc`) | 400 | `parametro_non_valido` |
+
+Dati assenti o file TSV illeggibili **non** sono errori: risposta `200` con liste vuote e il motivo in `avvisi` (elenco di stringhe).
+
+## Fuori dalla tappa 1
+
+Evidenziazioni, segnalibri, consigli, ricette di lettura, qualsiasi scrittura, qualsiasi comunicazione col Kindle.
+
+## Piano dopo il via
+
+`server.py` (nome da confermare), `tests/test_*.py` con `unittest` e dati finti in cartelle temporanee, avvio con `python3 server.py`, PR in bozza.

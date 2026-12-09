@@ -373,6 +373,7 @@ static inline int rating_step(int r2, int dir)
 int print_pages_set(const char *data_dir, LibEntry *e, int pages);
 void library_save_positions(const Library *lib, const char *data_dir);
 LibEntry *library_find(Library *lib, const char *path);
+LibEntry *library_find_title(Library *lib, const char *title, const char *author);
 void reading_log(const char *data_dir, const char *path, long long start, long long end, int pages);
 
 /* Key to sort books by the author's surname, then first name, then title (Simone, 2 Dec 2026: the

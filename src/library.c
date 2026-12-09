@@ -288,6 +288,24 @@ static void print_pages_load(Library *lib, const char *path)
     log_msg("library: %s gives paper pages for %d books", path, found);
 }
 
+/* The book of the library with this title and author (matched as pagine_carta.tsv does), or NULL. */
+LibEntry *library_find_title(Library *lib, const char *title, const char *author)
+{
+    char kt[256], ka[256];
+    match_key(title, kt, sizeof kt);
+    match_key(author, ka, sizeof ka);
+    if (!kt[0])
+        return NULL;
+    for (int i = 0; i < lib->n; i++) {
+        char et[256], ea[256];
+        match_key(lib->e[i].title ? lib->e[i].title : "", et, sizeof et);
+        match_key(lib->e[i].author ? lib->e[i].author : "", ea, sizeof ea);
+        if (!strcmp(kt, et) && (!ka[0] || !ea[0] || !strcmp(ka, ea)))
+            return &lib->e[i];
+    }
+    return NULL;
+}
+
 /* voti.tsv: titolo <TAB> autore <TAB> voto in mezzi punti 0..10. Wins over the history's stars (x2).
  * Books are matched by title and author, as pagine_carta.tsv does. */
 static void ratings_apply(Library *lib, const char *data_dir)

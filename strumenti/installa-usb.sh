@@ -34,6 +34,20 @@ fi
 
 echo "Installo $(basename "$ZIP") su $KINDLE ..."
 unzip -o -q "$ZIP" -d "$KINDLE"
+# Consigli e voti (solo file di testo di Simone): consigli.tsv va sul Kindle, voti.tsv e gli altri dati tornano
+# sul Mac in dati/ (con una copia .prima se cambiano), per strumenti/consigli.py. Niente viene cancellato.
+if [ -d "$KINDLE/carbonella" ]; then
+    mkdir -p "$KINDLE/carbonella/dati" dati
+    if [ -f dati/consigli.tsv ]; then
+        cp dati/consigli.tsv "$KINDLE/carbonella/dati/consigli.tsv" && echo "Consigli copiati sul Kindle."
+    fi
+    for f in voti.tsv letture.tsv evidenziazioni.tsv libreria.tsv posizioni.tsv; do
+        if [ -f "$KINDLE/carbonella/dati/$f" ]; then
+            if [ -f "dati/$f" ] && ! cmp -s "dati/$f" "$KINDLE/carbonella/dati/$f"; then cp "dati/$f" "dati/$f.prima"; fi
+            cp "$KINDLE/carbonella/dati/$f" "dati/$f"
+        fi
+    done
+fi
 sync
 echo "Fatto. Ora espelli il Kindle, scollega il cavo e apri KUAL → Carbonella → Apri Carbonella."
 

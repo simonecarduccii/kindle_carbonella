@@ -5,6 +5,9 @@
 #   make prova      simulatore con il libro di prova: schermate in build/schermate/
 #   make dist       crea dist/carbonella-vX.Y.Z.zip, il pacchetto da copiare sul Kindle
 #   make installa   copia il pacchetto sul Kindle via SSH (Host "kindle" in ~/.ssh/config)
+#   make consigli   calcola dati/consigli.tsv sul Mac (strumenti/consigli.py, nessuna rete)
+#   make dati-scarica  porta sul Mac i dati del Kindle (voti.tsv, letture, evidenziazioni, libreria) in dati/
+#   make consigli-invia copia dati/consigli.tsv sul Kindle (carbonella/dati)
 #   make avvia      avvia Carbonella sul Kindle via SSH (come dal menu KUAL)
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
@@ -76,6 +79,23 @@ installa: dist
 	scp -O $(SSH_OPTS) dist/carbonella-v$(VERSION).zip $(KINDLE):/tmp/carbonella.zip
 	ssh $(SSH_OPTS) $(KINDLE) "cd /mnt/us && unzip -o -q /tmp/carbonella.zip && rm /tmp/carbonella.zip && chmod +x carbonella/bin/carbonella carbonella/*.sh extensions/carbonella/bin/*.sh && echo 'Carbonella $(VERSION) installata'"
 
+# Consigli sul prossimo libro: tutto sul Mac. Prima dati-scarica (porta i voti e le letture), poi consigli,
+# poi consigli-invia. La cartella libri/ (gli EPUB della libreria) è facoltativa: ripiega su dati/libreria.tsv.
+dati-scarica:
+	mkdir -p dati
+	for f in voti.tsv letture.tsv evidenziazioni.tsv libreria.tsv posizioni.tsv; do \
+	  if scp -O $(SSH_OPTS) $(KINDLE):/mnt/us/carbonella/dati/$$f dati/$$f.nuovo 2>/dev/null; then \
+	    [ -f dati/$$f ] && ! cmp -s dati/$$f dati/$$f.nuovo && cp dati/$$f dati/$$f.prima; \
+	    mv dati/$$f.nuovo dati/$$f; echo "scaricato $$f"; \
+	  else rm -f dati/$$f.nuovo; fi; done
+	[ -f dati/storico.tsv ] || cp storico/storico.tsv dati/storico.tsv
+
+consigli:
+	python3 strumenti/consigli.py --dati dati --libri libri
+
+consigli-invia:
+	scp -O $(SSH_OPTS) dati/consigli.tsv $(KINDLE):/mnt/us/carbonella/dati/consigli.tsv
+
 avvia:
 	ssh $(SSH_OPTS) $(KINDLE) "/mnt/us/extensions/carbonella/bin/avvia.sh"
 
@@ -88,4 +108,4 @@ diagnosi:
 clean:
 	rm -rf build dist
 
-.PHONY: all sim prova dist installa avvia log diagnosi clean
+.PHONY: all sim prova dist installa dati-scarica consigli consigli-invia avvia log diagnosi clean

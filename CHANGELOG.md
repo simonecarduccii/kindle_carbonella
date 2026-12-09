@@ -12,6 +12,20 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 - Il voto effettivo è quello di `voti.tsv`, altrimenti le stelle di `storico.tsv` × 2. `storico.tsv` non viene mai riscritto.
 - Le stelle a metà (contorno + metà sinistra piena) si vedono nella scheda dei libri letti non sul Kindle.
 
+**Consigli sul prossimo libro**
+- Voce **Consigli** nel menu della Home: mostra `dati/consigli.tsv` (5 libri: titolo, autore, motivo sotto;
+  centro apre il libro se è sul Kindle). Sul Kindle non si calcola nulla e non c'è rete. Senza il file:
+  "Nessun consiglio" con l'invito a lanciare `strumenti/consigli.py` sul Mac.
+- **`strumenti/consigli.py`** (solo Python 3 standard, sul Mac): vettore del lettore dai libri letti pesati
+  dal voto (voto − 3 stelle: 4-5 attirano, 1-2 respingono) più le evidenziazioni; somiglianza coseno solo
+  tra i libri della libreria non letti. Embedding con Ollama (`nomic-embed-text`) solo se già presente,
+  altrimenti TF-IDF locale su titolo, autore, editore e descrizione dell'EPUB più un bonus per lo stesso
+  autore/editore. Il motivo è a regole (cita due libri letti simili e il voto, "stesso autore", "stesso editore")
+  o scritto da qwen2.5 se già installato. Non scarica e non installa nulla.
+- `make dati-scarica` / `make consigli` / `make consigli-invia` e `strumenti/installa-usb.sh`: portano
+  `voti.tsv`, le letture e le evidenziazioni sul Mac (cartella `dati/`, ignorata da git) e `consigli.tsv` sul Kindle.
+- Test: `python3 strumenti/prova/test_consigli.py` (libreria finta in una cartella temporanea).
+
 **Verifica (nessuna modifica al codice)**
 - La Home ha già la scrivania con fino a 5 libri scelti (`DESK_LIMIT`, più il faldone "Libreria"), sotto
   "Libri letti" con l'ultimo anno. Giù dall'ultima riga della scrivania si entra nei libri letti (`read_run`),

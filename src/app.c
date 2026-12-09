@@ -3966,16 +3966,19 @@ static void mark_finished(App *a, LibEntry *e)
 #define DESK_LIMIT 5 /* books Simone chooses; the sixth place is the "Libreria" binder (2 Dec) */
 enum { HM_LEGACY, HM_DESK, HM_LIBRARY };
 
-static int home_menu(App *a, LibEntry *focus, const char *folder, int mode)
+static LibEntry *advice_run(App *a);
+
+/* 'rated': the book whose rating the Voto row changes (focus, or a book read that is not on the Kindle). */
+static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folder, int mode)
 {
     int in_archive = folder && strcmp(folder, ARCHIVE_NAME) == 0;
     /* ids of the rows, in the order of the Figma panels "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6)
      * and, since 2 Dec, "Libreria" 152:3524 and the Home with "Togli dalla scrivania" */
-    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS };
+    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_ADVICE, R_GOAL, R_SORT, R_SETTINGS };
     static const int ORDER[3][10] = {
-        { R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, -1, -1 },
-        { R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SETTINGS, -1, -1 },
-        { R_PUT, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_SETTINGS, -1, -1, -1 },
+        { R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_ADVICE, R_GOAL, R_SORT, R_SETTINGS, -1 },
+        { R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_ADVICE, R_GOAL, R_SETTINGS, -1 },
+        { R_PUT, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_ADVICE, R_SETTINGS, -1, -1 },
     };
     int ids[10], n = 0;
     for (int i = 0; i < 10 && ORDER[mode][i] >= 0; i++)
@@ -3985,6 +3988,7 @@ static int home_menu(App *a, LibEntry *focus, const char *folder, int mode)
     int is_sort = -1, is_goal = -1, is_rating = -1;
     for (int i = 0; i < n; i++) {
         switch (ids[i]) {
+        case R_ADVICE: rows[i] = (Row){ "Consigli", "", ICON_ARROW }; break; /* dati/consigli.tsv, from the Mac */
         case R_RATING:
             rows[i] = (Row){ "Voto", "", ICON_NONE };
             is_rating = i;
@@ -4030,8 +4034,8 @@ static int home_menu(App *a, LibEntry *focus, const char *folder, int mode)
         if (is_sort >= 0)
             snprintf(rows[is_sort].value, sizeof rows[is_sort].value, "%s", SORTS[a->sort]);
         if (is_rating >= 0) {
-            if (focus)
-                rating_text(focus->rating2, rows[is_rating].value, sizeof rows[is_rating].value);
+            if (rated)
+                rating_text(rated->rating2, rows[is_rating].value, sizeof rows[is_rating].value);
             else
                 snprintf(rows[is_rating].value, sizeof rows[is_rating].value, "Scegli un libro");
         }
@@ -4043,13 +4047,13 @@ static int home_menu(App *a, LibEntry *focus, const char *folder, int mode)
         int rid = r >= 0 && r < n ? ids[r] : r;
         if (r == -2 || rid == R_SORT || rid == R_GOAL || rid == R_RATING) { /* left/right, or centre = next value */
             if (ids[sel] == R_RATING) {
-                if (!focus) {
+                if (!rated) {
                     message(a, "Scegli prima un libro", "Metti il riquadro su una copertina e riapri il menu.",
                             REFRESH_PARTIAL);
                     input_wait(3000, NULL);
                     return changed;
                 }
-                rating_set(a->data, focus, r == -2 ? rating_step(focus->rating2, dir) : focus->rating2 >= 10 ? 0 : focus->rating2 + 1);
+                rating_set(a->data, rated, r == -2 ? rating_step(rated->rating2, dir) : rated->rating2 >= 10 ? 0 : rated->rating2 + 1);
                 changed = 1; /* the Home is drawn again when the menu closes */
                 continue;
             }
@@ -4073,6 +4077,14 @@ static int home_menu(App *a, LibEntry *focus, const char *folder, int mode)
                 continue;
             }
             return desk_set(&a->lib, a->data, focus, focus->desk == 0) == 0 ? 1 : changed;
+        case R_ADVICE: {
+            LibEntry *e = advice_run(a);
+            if (e) {
+                g_selected = e;
+                return 5; /* the caller opens the book */
+            }
+            return 1; /* the Home is drawn again */
+        }
         case R_NEWCOLL: return create_collection(a, NULL, 0) ? 1 : changed;
         case R_ADDCOLL: return move_books(a, focus) ? 1 : changed;
         case R_FINISHED:
@@ -4214,6 +4226,115 @@ static LibEntry *book_search(App *a)
         free(found);
         if (chosen)
             return chosen;
+    }
+}
+
+/* "Consigli" (Simone, 9 Dec 2026): the five books dati/consigli.tsv suggests (title <TAB> author <TAB> reason),
+ * written on the Mac by strumenti/consigli.py. Nothing is computed here, no network. Centre opens the
+ * book if it is on the Kindle. Returns it, or NULL (back, no file, book not on the Kindle). */
+#define ADV_MAX 5
+#define ADV_ROW 120
+typedef struct {
+    char title[160], author[120], reason[240];
+    LibEntry *book;
+} Advice;
+
+static int advice_load(App *a, Advice *v)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/consigli.tsv", a->data);
+    char *data = read_file(path, NULL);
+    if (!data)
+        return 0;
+    int n = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line && n < ADV_MAX; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "\r")] = 0;
+        char *f[3] = { line, NULL, NULL };
+        int nf = 1;
+        for (char *t = line; nf < 3 && (t = strchr(t, '\t')); nf++) {
+            *t++ = 0;
+            f[nf] = t;
+        }
+        if (line[0] == '#' || nf < 2 || !f[0][0])
+            continue;
+        snprintf(v[n].title, sizeof v[n].title, "%s", f[0]);
+        snprintf(v[n].author, sizeof v[n].author, "%s", f[1]);
+        snprintf(v[n].reason, sizeof v[n].reason, "%s", f[2] ? f[2] : "");
+        v[n].book = library_find_title(&a->lib, f[0], f[1]);
+        n++;
+    }
+    free(data);
+    return n;
+}
+
+/* Two lines of at most maxw pixels: the words that fit on the first, the rest (cut by the drawing) on the second. */
+static void wrap2(const char *s, int size, int maxw, char *l1, char *l2, size_t n)
+{
+    size_t len = strlen(s), cut = 0;
+    for (size_t i = 0; i <= len; i++) {
+        if (s[i] != ' ' && s[i] != 0)
+            continue;
+        char tmp[240];
+        snprintf(tmp, sizeof tmp, "%.*s", (int)(i < sizeof tmp ? i : sizeof tmp - 1), s);
+        if (font_text_width(FACE_SANS, size, tmp) > maxw)
+            break;
+        cut = i;
+    }
+    if (cut == 0 && len > 0)
+        cut = len; /* one long word: the drawing cuts it */
+    snprintf(l1, n, "%.*s", (int)cut, s);
+    snprintf(l2, n, "%s", s + cut + (s[cut] == ' ' ? 1 : 0));
+}
+
+static void advice_draw(App *a, const Advice *v, int n, int sel)
+{
+    Canvas *c = &a->cv;
+    canvas_clear(c, G_CARTA);
+    ui_header(c, a->name, NULL, -1);
+    ui_title(c, 48, "Consigli");
+    for (int i = 0; i < n; i++) {
+        int y = 120 + i * ADV_ROW, focus = i == sel;
+        uint8_t ink = focus ? G_CARTA : G_NERO;
+        char l1[240], l2[240], au[200];
+        canvas_fill(c, 16, y, 568, ADV_ROW - 8, focus ? G_NERO : G_CARTA);
+        cover_draw(c, 36, y + 12, 48, 64, v[i].title, v[i].author, "", 0);
+        canvas_frame(c, 36, y + 12, 48, 64, 2, ink);
+        font_draw_text(c, FACE_SANS_MEDIUM, 20, 100, ui_baseline(FACE_SANS_MEDIUM, 20, y + 8, 26), v[i].title, ink, 464);
+        snprintf(au, sizeof au, v[i].book ? "%s" : "%s · non è sul Kindle", v[i].author);
+        font_draw_text(c, FACE_SANS, 16, 100, ui_baseline(FACE_SANS, 16, y + 36, 21), au, ink, 464);
+        wrap2(v[i].reason, 14, 464, l1, l2, sizeof l1);
+        font_draw_text(c, FACE_SANS, 14, 100, ui_baseline(FACE_SANS, 14, y + 60, 19), l1, focus ? G_CARTA : G_CENERE, 464);
+        font_draw_text(c, FACE_SANS, 14, 100, ui_baseline(FACE_SANS, 14, y + 80, 19), l2, focus ? G_CARTA : G_CENERE, 464);
+    }
+    search_hint(a, "centro per aprire, indietro per tornare");
+    full(a, REFRESH_PARTIAL);
+}
+
+static LibEntry *advice_run(App *a)
+{
+    Advice v[ADV_MAX];
+    int n = advice_load(a, v), sel = 0;
+    if (n == 0) {
+        message(a, "Nessun consiglio", "Lancia strumenti/consigli.py sul Mac e copia dati/consigli.tsv sul Kindle.",
+                REFRESH_PARTIAL);
+        input_wait(5000, NULL);
+        return NULL;
+    }
+    for (;;) {
+        advice_draw(a, v, n, sel);
+        Key k = wait_key(a, NULL);
+        if (k == K_UP)
+            sel = sel > 0 ? sel - 1 : n - 1;
+        else if (k == K_DOWN)
+            sel = sel < n - 1 ? sel + 1 : 0;
+        else if (k == K_SELECT || k == K_RIGHT) {
+            if (v[sel].book)
+                return v[sel].book;
+            message(a, "Non è sul Kindle", v[sel].title, REFRESH_PARTIAL);
+            input_wait(3000, NULL);
+        } else if (k != K_NONE)
+            return NULL;
     }
 }
 
@@ -4832,7 +4953,11 @@ static int read_run(App *a, int p)
         case K_MENU: {
             LibEntry *e = R.b[pg->start + sel];
             LibEntry *f = !is_ghost(e) ? e : NULL;
-            int m = home_menu(a, f, NULL, HM_LIBRARY);
+            int m = home_menu(a, f, e, NULL, HM_LIBRARY);
+            if (m == 5) {
+                result = GO_READER;
+                goto out;
+            }
             if (m == 4 && (g_selected = clippings_entry(a))) {
                 result = GO_READER;
                 goto out;
@@ -5343,7 +5468,11 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             continue;
         case K_MENU: {
             LibEntry *f = L.it[sel].e && !is_ghost(L.it[sel].e) ? L.it[sel].e : NULL;
-            int m = home_menu(a, f, NULL, home ? HM_DESK : HM_LIBRARY);
+            int m = home_menu(a, f, L.it[sel].e, NULL, home ? HM_DESK : HM_LIBRARY);
+            if (m == 5) {
+                result = GO_READER;
+                goto out;
+            }
             if (m == 4 && (g_selected = clippings_entry(a))) { /* "Mostra sottolineature" */
                 result = GO_READER;
                 goto out;
@@ -5424,7 +5553,11 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
                 break;
             }
             if (k == K_MENU) {
-                int m = home_menu(a, NULL, NULL, HM_LEGACY);
+                int m = home_menu(a, NULL, NULL, NULL, HM_LEGACY);
+                if (m == 5) {
+                    result = GO_READER;
+                    break;
+                }
                 if (m == 4 && (g_selected = clippings_entry(a))) {
                     result = GO_READER;
                     break;
@@ -5502,7 +5635,12 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
             result = folder || read_view ? -1 : GO_LIBRARY;
             goto out;
         case K_MENU: {
-            int m = home_menu(a, cells[sel].kind == CELL_BOOK && !is_ghost(cells[sel].e) ? cells[sel].e : NULL, folder, HM_LEGACY);
+            int m = home_menu(a, cells[sel].kind == CELL_BOOK && !is_ghost(cells[sel].e) ? cells[sel].e : NULL,
+                              cells[sel].kind == CELL_BOOK ? cells[sel].e : NULL, folder, HM_LEGACY);
+            if (m == 5) {
+                result = GO_READER;
+                goto out;
+            }
             if (m == 4 && (g_selected = clippings_entry(a))) { /* "Mostra sottolineature" */
                 result = GO_READER;
                 goto out;

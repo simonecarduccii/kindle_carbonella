@@ -1,5 +1,27 @@
 <!doctype html>
 <html lang="it">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Carbonella</title></head>
-<body><h1>Carbonella</h1><p>Pannello in costruzione. API: <a href="/api/stato">/api/stato</a></p></body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Carbonella</title>
+<link rel="stylesheet" href="/static/pannello.css">
+</head>
+<body>
+<div class="app">
+  <nav class="barra" aria-label="Sezioni">
+    <p class="barra-titolo">Carbonella</p>
+    <a class="voce" href="#/libreria" data-pagina="libreria"><span class="icona" aria-hidden="true"></span>Libreria</a>
+    <a class="voce" href="#/letti" data-pagina="letti"><span class="icona" aria-hidden="true"></span>Letti</a>
+    <a class="voce" href="#/raccolte" data-pagina="raccolte"><span class="icona" aria-hidden="true"></span>Raccolte</a>
+    <a class="voce" href="#/nuovi" data-pagina="nuovi"><span class="icona" aria-hidden="true"></span>Nuovi libri</a>
+    <a class="voce" href="#/stato" data-pagina="stato"><span class="icona" aria-hidden="true"></span>Stato Kindle</a>
+  </nav>
+  <main class="contenuto" id="contenuto" aria-live="polite">
+    <p class="nota">Caricamento…</p>
+  </main>
+</div>
+<noscript><p class="nota">Il pannello richiede JavaScript.</p></noscript>
+<script src="/static/pannello.js"></script>
+</body>
 </html>

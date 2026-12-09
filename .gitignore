@@ -1,3 +1,5 @@
 build/
+dist/
 *.o
-carbonella
+__pycache__/
+dati/

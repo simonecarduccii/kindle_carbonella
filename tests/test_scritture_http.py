@@ -1,7 +1,7 @@
 """Contratti HTTP per le rotte di scrittura, con archivio isolato."""
 
 import http.client
-import importlib
+import csv
 import os
 import socket
 import subprocess
@@ -53,6 +53,8 @@ class TestScrittureHTTP(unittest.TestCase):
             port = sock.getsockname()[1]
         env.update({
             "CARBONELLA_PORT": str(port),
+            "CARBONELLA_SCRITTURE": "1",
+            "CARBONELLA_TOKEN": "test-token",
             "CARBONELLA_DATI": str(self.data),
             "CARBONELLA_BACKUP": str(self.data / "backup"),
             "CARBONELLA_LIBRI": str(self.data / "libri"),
@@ -91,22 +93,32 @@ class TestScrittureHTTP(unittest.TestCase):
                 self.assertEqual(_request(self.base, "GET", route), 405)
 
     def test_scrittura_token_tsv_compatibile_parser(self):
-        response = _request(self.base, "POST", ROUTES[0][0], ROUTES[0][1], {"X-Carbonella-Token": "test-token"})
-        self.assertIn(response.status_code, (200, 201, 204))
-        tsv = next(self.data.rglob("*.tsv"))
-        parser = importlib.import_module("src.library")
-        self.assertTrue(parser.parse_tsv(tsv.read_text(encoding="utf-8")))
+        status = _request(self.base, "POST", ROUTES[0][0], ROUTES[0][1], {"X-Carbonella-Token": "test-token"})
+        self.assertIn(status, (200, 201, 204))
+        with (self.data / "voti.tsv").open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.reader(stream, delimiter="\t"))
+        self.assertTrue(rows)
+        self.assertTrue(all(row for row in rows))
+        self.assertTrue(all(len(row) == len(rows[0]) for row in rows))
 
     def test_scrittura_crea_backup_datato_prima(self):
         _request(self.base, "POST", ROUTES[0][0], ROUTES[0][1], {"X-Carbonella-Token": "test-token"})
-        backups = [p for p in self.data.rglob("*") if p.is_file() and "backup" in p.name.lower()]
-        self.assertTrue(backups and any(time.strftime("%Y%m%d") in p.name for p in backups))
+        backups = list((self.data / "backup").glob(time.strftime("%Y%m%d") + "*"))
+        self.assertTrue(backups)
+        self.assertTrue(any(p.is_dir() and (p / "voti.tsv").read_text(encoding="utf-8") == "asin\tstelle\nB000000001\t4\n" for p in backups))
 
     def test_post_disabilitato_senza_flag(self):
         with tempfile.TemporaryDirectory() as directory:
             env = os.environ.copy()
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            env["CARBONELLA_PORT"] = str(port)
+            data = Path(directory) / "dati"
+            data.mkdir()
+            env["CARBONELLA_DATI"] = str(data)
+            env["CARBONELLA_BACKUP"] = str(data / "backup")
             env.pop("CARBONELLA_SCRITTURE", None)
-            env["CARBONELLA_DATA_DIR"] = directory
             base, proc = self._start_server(env)
             self.addCleanup(self._stop_server, proc)
             for route, payload in ROUTES:

@@ -1,3 +1,5 @@
 build/
 *.o
 carbonella
+__pycache__/
+*.pyc

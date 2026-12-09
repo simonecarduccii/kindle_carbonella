@@ -1,6 +1,6 @@
 # Pannello Carbonella: contratto dati del backend (tappa 1)
 
-Stato: **bozza da approvare**. Nessun codice del servizio finché non c'è il via.
+Stato: **approvato e implementato** in `server.py` (porta, raccolte, letti, fallback backup e cartella libri assente confermati).
 Tutti i dati negli esempi sono **finti**.
 
 ## Principi
@@ -16,6 +16,14 @@ Tutti i dati negli esempi sono **finti**.
 - `http://127.0.0.1:8770` (solo loopback, mai `0.0.0.0`). Porta configurabile con `CARBONELLA_PORT`.
 - Header `Host` ammessi: `127.0.0.1:8770`, `localhost:8770`; altrimenti `403`.
 - Risposte: `application/json; charset=utf-8`, UTF-8, `Cache-Control: no-store`.
+
+## File statici (stessa origine, niente CORS)
+
+- `GET /` serve `static/index.html`; `GET /static/<percorso>` serve `static/<percorso>` (cartella `static/` del repo, override `CARBONELLA_STATIC`).
+- Nessun header CORS: il pannello e le API stanno sulla stessa origine `127.0.0.1:8770`.
+- Risposte con `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Type` dall'estensione.
+- **Protezioni:** il percorso richiesto viene decodificato e rifiutato se contiene `..`, `\\` o NUL; poi si risolve (symlink compresi) e deve restare dentro `static/`. Un symlink che punta fuori da `static/` risponde `404`. Cartelle, file mancanti e percorsi respinti: `404` JSON `non_trovato`.
+- Solo `GET` anche qui (altri metodi `405`); controllo `Host` come per le API.
 
 ## Fonti (lette in sola lettura)
 
@@ -169,6 +177,6 @@ Dati assenti o file TSV illeggibili **non** sono errori: risposta `200` con list
 
 Evidenziazioni, segnalibri, consigli, ricette di lettura, qualsiasi scrittura, qualsiasi comunicazione col Kindle.
 
-## Piano dopo il via
+## Implementazione
 
-`server.py` (nome da confermare), `tests/test_*.py` con `unittest` e dati finti in cartelle temporanee, avvio con `python3 server.py`, PR in bozza.
+`server.py`, `tests/test_server.py` con `unittest` e dati finti in cartelle temporanee, avvio con `python3 server.py`, PR in bozza.

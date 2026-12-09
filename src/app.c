@@ -184,6 +184,7 @@ static void scan_library(App *a)
         g->percent = 100;
         g->last_read = h->finished_at;
         g->print_pages = h->pages;
+        g->rating2 = h->rating2;
     }
     date_fine_apply(a);
     if (a->nghosts)
@@ -3112,7 +3113,7 @@ static int reader_menu(App *a)
 {
     a->goal_note_until = 0; /* the note is not redrawn over the menu */
     int sel = 0;
-    enum { M_MARK, M_HIGHLIGHT, M_SEARCH, M_SIZE, M_MARKS, M_HLS, M_PRINT, M_N };
+    enum { M_MARK, M_HIGHLIGHT, M_SEARCH, M_SIZE, M_MARKS, M_HLS, M_RATING, M_PRINT, M_N };
     Row rows[M_N] = { /* Simone, 18 nov: "Vai a pagina…" and "Indice" out, the highlights in */
         { "Aggiungi segnalibro", "", ICON_PLUS },
         { "Inizia a evidenziare", "", ICON_PLUS },
@@ -3120,6 +3121,7 @@ static int reader_menu(App *a)
         { "Dimensione carattere", "", ICON_NONE },
         { "Segnalibri", "", ICON_ARROW },
         { "Evidenziazioni", "", ICON_ARROW },
+        { "Voto", "", ICON_NONE }, /* half stars, saved at every change in dati/voti.tsv */
         { "Pagine del cartaceo", "", ICON_ARROW }, /* Simone, 17 nov: written by hand */
     };
     int redraw = 1;
@@ -3137,6 +3139,7 @@ static int reader_menu(App *a)
             snprintf(rows[M_HLS].value, sizeof rows[M_HLS].value, "%d", a->nhls);
         else
             rows[M_HLS].value[0] = 0;
+        rating_text(a->entry->rating2, rows[M_RATING].value, sizeof rows[M_RATING].value);
         if (a->entry->print_pages > 0)
             snprintf(rows[M_PRINT].value, sizeof rows[M_PRINT].value, "%d", a->entry->print_pages);
         else
@@ -3153,9 +3156,13 @@ static int reader_menu(App *a)
         snprintf(left, sizeof left, "%d%%", percent_of(a));
         snprintf(right, sizeof right, "pagina %d di %d", p, t);
         Key k = K_NONE;
-        int r = panel_run(a, rows, M_N, &sel, left, NULL, right, percent_of(a) / 100.0, 1u << M_SIZE, &k);
+        int r = panel_run(a, rows, M_N, &sel, left, NULL, right, percent_of(a) / 100.0, (1u << M_SIZE) | (1u << M_RATING), &k);
         switch (r) {
-        case -2: /* left/right on the size row */
+        case -2: /* left/right on the size or the rating row */
+            if (sel == M_RATING) {
+                rating_set(a->data, a->entry, rating_step(a->entry->rating2, k == K_RIGHT ? 1 : -1));
+                continue;
+            }
             change_size(a, k == K_RIGHT ? 1 : -1);
             sel = M_SIZE;
             redraw = 1;
@@ -3164,6 +3171,10 @@ static int reader_menu(App *a)
             change_size(a, size_index(a->lp.size) == NSIZES - 1 ? -(NSIZES - 1) : 1);
             sel = M_SIZE;
             redraw = 1;
+            continue;
+        case M_RATING: /* centre: next half star, after 5 stars back to none */
+            rating_set(a->data, a->entry, a->entry->rating2 >= 10 ? 0 : a->entry->rating2 + 1);
+            sel = M_RATING;
             continue;
         case M_MARK: bookmark_toggle(a); return -1;
         case M_SEARCH: search_run(a); return -1;
@@ -3960,20 +3971,25 @@ static int home_menu(App *a, LibEntry *focus, const char *folder, int mode)
     int in_archive = folder && strcmp(folder, ARCHIVE_NAME) == 0;
     /* ids of the rows, in the order of the Figma panels "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6)
      * and, since 2 Dec, "Libreria" 152:3524 and the Home with "Togli dalla scrivania" */
-    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_GOAL, R_SORT, R_SETTINGS };
-    static const int ORDER[3][9] = {
-        { R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_GOAL, R_SORT, R_SETTINGS, -1, -1 },
-        { R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_GOAL, R_SETTINGS, -1, -1 },
-        { R_PUT, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_SETTINGS, -1, -1, -1 },
+    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS };
+    static const int ORDER[3][10] = {
+        { R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, -1, -1 },
+        { R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SETTINGS, -1, -1 },
+        { R_PUT, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_SETTINGS, -1, -1, -1 },
     };
-    int ids[9], n = 0;
-    for (int i = 0; i < 9 && ORDER[mode][i] >= 0; i++)
+    int ids[10], n = 0;
+    for (int i = 0; i < 10 && ORDER[mode][i] >= 0; i++)
         ids[n++] = ORDER[mode][i];
-    Row rows[9];
+    Row rows[10];
     unsigned steppers = 0;
-    int is_sort = -1, is_goal = -1;
+    int is_sort = -1, is_goal = -1, is_rating = -1;
     for (int i = 0; i < n; i++) {
         switch (ids[i]) {
+        case R_RATING:
+            rows[i] = (Row){ "Voto", "", ICON_NONE };
+            is_rating = i;
+            steppers |= 1u << i;
+            break;
         case R_PUT: rows[i] = (Row){ "Metti sulla scrivania", "", ICON_PLUS }; break;
         case R_NEWCOLL: rows[i] = (Row){ "Crea nuova raccolta", "", ICON_PLUS }; break;
         case R_ADDCOLL: rows[i] = (Row){ "Aggiungi alla raccolta", "", ICON_ARROW }; break;
@@ -4013,13 +4029,30 @@ static int home_menu(App *a, LibEntry *focus, const char *folder, int mode)
             }
         if (is_sort >= 0)
             snprintf(rows[is_sort].value, sizeof rows[is_sort].value, "%s", SORTS[a->sort]);
+        if (is_rating >= 0) {
+            if (focus)
+                rating_text(focus->rating2, rows[is_rating].value, sizeof rows[is_rating].value);
+            else
+                snprintf(rows[is_rating].value, sizeof rows[is_rating].value, "Scegli un libro");
+        }
         if (is_goal >= 0)
             snprintf(rows[is_goal].value, sizeof rows[is_goal].value, "%d m", a->goal_min);
         Key k = K_NONE;
         int r = panel_run(a, rows, n, &sel, NULL, ver, NULL, 0, steppers, &k);
         int dir = k == K_LEFT ? -1 : 1;
         int rid = r >= 0 && r < n ? ids[r] : r;
-        if (r == -2 || rid == R_SORT || rid == R_GOAL) { /* left/right, or centre = next value */
+        if (r == -2 || rid == R_SORT || rid == R_GOAL || rid == R_RATING) { /* left/right, or centre = next value */
+            if (ids[sel] == R_RATING) {
+                if (!focus) {
+                    message(a, "Scegli prima un libro", "Metti il riquadro su una copertina e riapri il menu.",
+                            REFRESH_PARTIAL);
+                    input_wait(3000, NULL);
+                    return changed;
+                }
+                rating_set(a->data, focus, r == -2 ? rating_step(focus->rating2, dir) : focus->rating2 >= 10 ? 0 : focus->rating2 + 1);
+                changed = 1; /* the Home is drawn again when the menu closes */
+                continue;
+            }
             if (ids[sel] == R_SORT)
                 sort_step(a, dir);
             else
@@ -4208,8 +4241,9 @@ static int initial_sel(const Cell *cells, int n, const LibEntry *focus)
 }
 
 
-/* Rating star 20 x 20 (component "Stella" 148:3318): full or empty with a 1.5 px line. */
-static void star(Canvas *c, float x, float y, int full_)
+/* Rating star 20 x 20 (component "Stella" 148:3318): fill 0 = empty, 1 = half (left half full,
+ * polygon cut at the centre x), 2 = full; the outline always has a 1.5 px line. */
+static void star(Canvas *c, float x, float y, int fill)
 {
     float p[22];
     for (int i = 0; i < 10; i++) {
@@ -4219,10 +4253,37 @@ static void star(Canvas *c, float x, float y, int full_)
     }
     p[20] = p[0];
     p[21] = p[1];
-    if (full_)
+    if (fill == 2) {
         canvas_polygon(c, p, 10, G_NERO);
-    else
-        canvas_polyline(c, p, 11, 1.5f, G_NERO);
+    } else if (fill == 1) {
+        float h[24], cx = x + 10;
+        int m = 0;
+        for (int i = 0; i < 10; i++) { /* Sutherland-Hodgman against x <= cx */
+            float ax = p[2 * i], ay = p[2 * i + 1], bx = p[2 * ((i + 1) % 10)], by = p[2 * ((i + 1) % 10) + 1];
+            int ain = ax <= cx, bin = bx <= cx;
+            if (ain) {
+                h[2 * m] = ax;
+                h[2 * m + 1] = ay;
+                m++;
+            }
+            if (ain != bin) {
+                float t = (cx - ax) / (bx - ax);
+                h[2 * m] = cx;
+                h[2 * m + 1] = ay + t * (by - ay);
+                m++;
+            }
+        }
+        if (m >= 3)
+            canvas_polygon(c, h, m, G_NERO);
+    }
+    canvas_polyline(c, p, 11, 1.5f, G_NERO);
+}
+
+/* The five stars of a rating in half stars (0..10). */
+static void stars_draw(Canvas *c, float x, float y, int rating2)
+{
+    for (int s = 0; s < 5; s++)
+        star(c, x + s * 24, y, rating2 >= 2 * s + 2 ? 2 : rating2 == 2 * s + 1 ? 1 : 0);
 }
 
 /* Centre on a book read that is not on the Kindle (148:4834): a card 504 wide at x 48, y 150, border 2,
@@ -4249,7 +4310,7 @@ static int ghost_card(App *a, const LibEntry *e)
     }
     if (e->print_pages > 0)
         snprintf(pages, sizeof pages, e->print_pages == 1 ? "1 pagina" : "%d pagine", e->print_pages);
-    int rating = h ? h->rating : 0;
+    int rating = e->rating2;
     int dati = (date[0] ? 23 : 0) + (pages[0] ? 23 : 0) + (rating > 0 ? 20 : 0);
     int lines = (date[0] != 0) + (pages[0] != 0) + (rating > 0);
     if (lines > 1)
@@ -4278,8 +4339,7 @@ static int ghost_card(App *a, const LibEntry *e)
             iy += 23 + 8;
         }
         if (rating > 0) {
-            for (int s = 0; s < 5; s++)
-                star(c, ix + s * 24, iy, s < rating);
+            stars_draw(c, ix, iy, rating);
             iy += 20 + 8;
         }
         iy -= 8;

@@ -17,6 +17,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #define CARBONELLA_VERSION "1.2.0"
 
@@ -312,6 +313,7 @@ typedef struct {
     int print_pages_epub;  /* the EPUB page list alone (cached in libreria.tsv) */
     char *print_edition;   /* "Einaudi 2011, ISBN …" from pagine_carta.tsv, "" if unknown */
     int desk;              /* "Scrivania" (books in evidence on the Home): 1..DESK_MAX = its place, 0 = no */
+    int rating2;           /* rating in half stars 0..10 (7 = 3.5 stars), 0 = none: dati/voti.tsv, else storico*2 */
 } LibEntry;
 
 /* A book of Simone's reading history (dati/storico.tsv), with or without its EPUB on the Kindle. */
@@ -321,6 +323,7 @@ typedef struct {
     int finished_prec;     /* what the date says: 3 = day, 2 = month, 1 = year only, 0 = unknown */
     int pages;             /* paper pages, 0 = unknown */
     int rating;            /* 0..5, 0 = none */
+    int rating2;           /* in half stars 0..10: voti.tsv wins over storico*2 */
     LibEntry *book;        /* its EPUB in the library, NULL if not on the Kindle */
 } HistEntry;
 
@@ -345,6 +348,27 @@ typedef struct {
 /* base_dir: where carbonella.conf and the shipped pagine_carta.tsv are (dati/pagine_carta.tsv wins). */
 void library_scan(Library *lib, const char *books_dir, const char *data_dir, const char *base_dir);
 void library_free(Library *lib);
+/* Rating in half stars (0..10, 0 = none), saved at once in dati/voti.tsv (title, author, rating2). The
+ * caller keeps e->rating2 in step: rating_set() sets it. 0 = done, -1 = could not write the file. */
+int rating_set(const char *data_dir, LibEntry *e, int rating2);
+/* "3,5 stelle" (Italian decimal comma), "1 stella", "Nessun voto" for 0. */
+static inline void rating_text(int r2, char *out, size_t n)
+{
+    if (r2 <= 0)
+        snprintf(out, n, "Nessun voto");
+    else if (r2 == 2)
+        snprintf(out, n, "1 stella");
+    else if (r2 % 2)
+        snprintf(out, n, "%d,5 stelle", r2 / 2);
+    else
+        snprintf(out, n, "%d stelle", r2 / 2);
+}
+/* One step of half a star, clamped to 0..10. */
+static inline int rating_step(int r2, int dir)
+{
+    r2 += dir > 0 ? 1 : -1;
+    return r2 < 0 ? 0 : r2 > 10 ? 10 : r2;
+}
 /* "Pagine del cartaceo": saves the paper pages typed by hand in dati/pagine_carta.tsv (0 = remove). */
 int print_pages_set(const char *data_dir, LibEntry *e, int pages);
 void library_save_positions(const Library *lib, const char *data_dir);

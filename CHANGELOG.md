@@ -2,6 +2,16 @@
 
 Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versioni MINORE aggiungono cose, le CORREZIONE sistemano.
 
+## Non rilasciato
+
+**Voto a stelle**
+- **Voto da 0 a 5 stelle a mezzi punti** (3,5 stelle = 7 mezzi punti): riga **Voto** nel menu di lettura e
+  nel menu della Home (per il libro col riquadro; senza libro: "Scegli prima un libro"). Sinistra/destra
+  cambia di mezza stella, 0 = nessun voto. Si salva a ogni cambio in `dati/voti.tsv`
+  (`titolo<TAB>autore<TAB>voto 0..10`). Vale anche per i libri solo-storico (senza EPUB).
+- Il voto effettivo è quello di `voti.tsv`, altrimenti le stelle di `storico.tsv` × 2. `storico.tsv` non viene mai riscritto.
+- Le stelle a metà (contorno + metà sinistra piena) si vedono nella scheda dei libri letti non sul Kindle.
+
 ## v1.2.0 · 2026-11-18 · "Ricevi libri"
 
 Il lavoro di front end, back end e design del 17 pomeriggio e del 18 novembre.

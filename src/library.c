@@ -288,6 +288,94 @@ static void print_pages_load(Library *lib, const char *path)
     log_msg("library: %s gives paper pages for %d books", path, found);
 }
 
+/* voti.tsv: titolo <TAB> autore <TAB> voto in mezzi punti 0..10. Wins over the history's stars (x2).
+ * Books are matched by title and author, as pagine_carta.tsv does. */
+static void ratings_apply(Library *lib, const char *data_dir)
+{
+    for (int i = 0; i < lib->nhist; i++) {
+        HistEntry *h = &lib->hist[i];
+        h->rating2 = h->rating * 2;
+        if (h->book)
+            h->book->rating2 = h->rating2;
+    }
+    char path[1024];
+    snprintf(path, sizeof path, "%s/voti.tsv", data_dir);
+    char *data = read_file(path, NULL);
+    if (!data)
+        return;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "\r")] = 0;
+        char *f[3];
+        if (line[0] == '#' || split_tsv(line, f, 3) < 3)
+            continue;
+        int v = atoi(f[2]);
+        if (v < 0 || v > 10)
+            continue;
+        char kt[256], ka[256];
+        match_key(f[0], kt, sizeof kt);
+        match_key(f[1], ka, sizeof ka);
+        if (!kt[0])
+            continue;
+        for (int i = 0; i < lib->n; i++) {
+            char et[256], ea[256];
+            match_key(lib->e[i].title, et, sizeof et);
+            match_key(lib->e[i].author, ea, sizeof ea);
+            if (!strcmp(kt, et) && (!ka[0] || !ea[0] || !strcmp(ka, ea)))
+                lib->e[i].rating2 = v;
+        }
+        for (int i = 0; i < lib->nhist; i++) {
+            char et[256], ea[256];
+            match_key(lib->hist[i].title, et, sizeof et);
+            match_key(lib->hist[i].author, ea, sizeof ea);
+            if (!strcmp(kt, et) && (!ka[0] || !ea[0] || !strcmp(ka, ea)))
+                lib->hist[i].rating2 = v;
+        }
+    }
+    free(data);
+}
+
+/* Rating typed on the Kindle: rewrites the book's line in dati/voti.tsv (0 = no vote, kept as a line so it
+ * also beats the history's stars). storico.tsv is never touched. */
+int rating_set(const char *data_dir, LibEntry *e, int rating2)
+{
+    if (rating2 < 0 || rating2 > 10)
+        return -1;
+    char path[1024];
+    snprintf(path, sizeof path, "%s/voti.tsv", data_dir);
+    char kt[256], ka[256];
+    match_key(e->title, kt, sizeof kt);
+    match_key(e->author, ka, sizeof ka);
+    char *old = read_file(path, NULL);
+    size_t cap = (old ? strlen(old) : 0) + strlen(e->title) + strlen(e->author) + 256, n = 0;
+    char *buf = xmalloc(cap);
+    if (!old)
+        n += snprintf(buf + n, cap - n, "# Voti dati sul Kindle, in mezzi punti (7 = 3,5 stelle); battono lo storico.\n"
+                                        "# titolo<TAB>autore<TAB>voto 0..10\n");
+    char *save = NULL;
+    for (char *line = old ? strtok_r(old, "\n", &save) : NULL; line; line = strtok_r(NULL, "\n", &save)) {
+        if (line[0] != '#') {
+            char copy[1024], *f[3];
+            snprintf(copy, sizeof copy, "%s", line);
+            if (split_tsv(copy, f, 3) >= 2) {
+                char lt[256], la[256];
+                match_key(f[0], lt, sizeof lt);
+                match_key(f[1], la, sizeof la);
+                if (!strcmp(lt, kt) && !strcmp(la, ka))
+                    continue;
+            }
+        }
+        n += snprintf(buf + n, cap - n, "%s\n", line);
+    }
+    n += snprintf(buf + n, cap - n, "%s\t%s\t%d\n", e->title, e->author, rating2); /* 0 too: "no vote" beats the history */
+    free(old);
+    int rc = write_file_atomic(path, buf, n);
+    free(buf);
+    if (rc == 0)
+        e->rating2 = rating2;
+    return rc == 0 ? 0 : -1;
+}
+
 /* "Pagine del cartaceo" typed by hand: rewrites the book's line in dati/pagine_carta.tsv (or adds
  * it). pages <= 0 removes the line, so the shipped table or the EPUB page list count again (the caller
  * rescans the library to see them). Returns 0 on success. */
@@ -836,6 +924,7 @@ void library_scan(Library *lib, const char *books_dir, const char *data_dir, con
     for (int i = 0; i < lib->nhist; i++)
         lib->hist[i].book = hp[i] ? library_find(lib, hp[i]) : NULL;
     free(hp);
+    ratings_apply(lib, data_dir);
     log_msg("library: %d books (%d from cache, %d opened) in %.0f ms", lib->n, from_cache, opened, now_ms() - t0);
 }
 

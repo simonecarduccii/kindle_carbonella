@@ -12,6 +12,11 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 - Il voto effettivo è quello di `voti.tsv`, altrimenti le stelle di `storico.tsv` × 2. `storico.tsv` non viene mai riscritto.
 - Le stelle a metà (contorno + metà sinistra piena) si vedono nella scheda dei libri letti non sul Kindle.
 
+**Verifica (nessuna modifica al codice)**
+- La Home ha già la scrivania con fino a 5 libri scelti (`DESK_LIMIT`, più il faldone "Libreria"), sotto
+  "Libri letti" con l'ultimo anno. Giù dall'ultima riga della scrivania si entra nei libri letti (`read_run`),
+  anno per anno; su dalla prima riga si torna alla Home. Letto nel codice (`layout_home`, `home_run`), non provato sul Kindle.
+
 ## v1.2.0 · 2026-11-18 · "Ricevi libri"
 
 Il lavoro di front end, back end e design del 17 pomeriggio e del 18 novembre.

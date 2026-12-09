@@ -24,6 +24,12 @@ class PannelloStatico(unittest.TestCase):
         self.assertEqual(chiamate, {"/api/stato", "/api/libreria", "/api/letti", "/api/nuovi"})
         self.assertNotIn("POST", js)
 
+    def test_cartella_assente_distinta_dal_vuoto(self):
+        js = (STATIC / "pannello.js").read_text(encoding="utf-8")
+        self.assertIn("La cartella dei libri non esiste", js)
+        self.assertIn("Nessun libro nuovo", js)
+        self.assertNotIn("monospace", (STATIC / "pannello.css").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

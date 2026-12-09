@@ -14,7 +14,6 @@
   --xs: 4px; --sm: 8px; --md: 12px; --lg: 20px; --xl: 24px;
   --raggio-sm: 6px; --raggio-md: 10px; --raggio-lg: 14px;
   --font: system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema="chiaro"]) {
@@ -40,7 +39,7 @@ a { color: inherit; text-decoration: none; }
 
 /* Barra laterale */
 .barra { width: 240px; flex: none; background: var(--superficie); padding: var(--xl) var(--md); display: flex; flex-direction: column; gap: var(--xs); }
-.barra-titolo { margin: 0 0 8px; font: 600 17px/22px var(--font); }
+.barra-titolo { margin: 0 0 11px; font: 600 17px/22px var(--font); }
 .voce { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: var(--sm) var(--md); border-radius: var(--raggio-md); font: 600 15px/20px var(--font); }
 .voce:hover { background: var(--linea); }
 .voce:focus-visible, .riga:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
@@ -69,12 +68,12 @@ a { color: inherit; text-decoration: none; }
 .cornice { padding: var(--xs); border-radius: var(--raggio-md); }
 .copertina { width: 160px; height: 213px; background: var(--testo); color: var(--sfondo); padding: 13px 14px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
 .copertina .autore { margin: 0; font-size: 7.5px; line-height: 1.3; }
-.copertina .tit { margin: 3px 0 0; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.copertina .testa { height: 62px; overflow: hidden; }
+.copertina .tit { margin: 3px 0 0; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.copertina .testa { height: 47px; overflow: hidden; }
 .copertina .segnaposto { flex: none; }
 .copertina .segnaposto { height: 107px; background: var(--linea); }
 .copertina .editore { margin: 0; font-size: 8px; min-height: 10px; }
-.info { display: flex; justify-content: space-between; gap: var(--sm); padding: var(--xs) 10px; font: 400 12px/normal var(--mono); min-height: 24px; }
+.info { display: flex; justify-content: space-between; gap: var(--sm); padding: var(--xs) 10px; font: 400 12px/normal var(--font); min-height: 24px; }
 .info span { white-space: nowrap; }
 .info .nome { overflow: hidden; text-overflow: ellipsis; }
 .faldoni { display: flex; gap: var(--xs); }

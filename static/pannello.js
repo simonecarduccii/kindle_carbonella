@@ -81,9 +81,9 @@
   function monta(nodi) {
     radice.replaceChildren.apply(radice, nodi.filter(Boolean));
   }
-  function vuoto(titolo, testo, etichetta) {
+  function vuoto(titolo, testo, etichetta, tipo) {
     var v = el("div", "vuoto");
-    v.appendChild(pillola(etichetta, ""));
+    v.appendChild(pillola(etichetta, tipo || ""));
     v.appendChild(el("h2", null, titolo));
     if (testo) v.appendChild(el("p", null, testo));
     return v;
@@ -215,9 +215,9 @@
     var n = nuovi.file.length;
     var sotto, corpo, riepilogo = null, av = null;
     if (!nuovi.cartella_presente) {
-      // Cartella assente = stato vuoto semplice (nessun allarme).
+      // Cartella assente: distinta dal vuoto, con Etichetta Avviso.
       sotto = "cartella ~/Libri-Kindle · non presente";
-      corpo = vuoto("Nessun libro nuovo", "La cartella ~/Libri-Kindle non esiste.", "Nessuna cartella");
+      corpo = vuoto("La cartella dei libri non esiste", "~/Libri-Kindle non è stata trovata sul Mac.", "Cartella assente", "avviso");
     } else if (!n) {
       sotto = "cartella ~/Libri-Kindle · nessun file";
       corpo = vuoto("Nessun libro nuovo", "La cartella ~/Libri-Kindle non contiene file.", "Cartella vuota");

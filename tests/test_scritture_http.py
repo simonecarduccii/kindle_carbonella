@@ -1,51 +1,18 @@
 """Contratti HTTP per le rotte di scrittura, con archivio isolato."""
 
+import http.client
 import importlib
 import os
-import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+import unittest
 from pathlib import Path
 
-import pytest
-import requests
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture
-def server(tmp_path):
-    """Avvia il server contro dati finti, senza contattare dispositivi esterni."""
-    fake_data = tmp_path / "dati"
-    shutil.copytree(ROOT / "dati", fake_data)
-    env = os.environ.copy()
-    env.update({"CARBONELLA_SCRITTURE": "1", "CARBONELLA_DATA_DIR": str(fake_data)})
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    proc = subprocess.Popen(
-        [sys.executable, str(ROOT / "server.py"), "--host", "127.0.0.1", "--port", str(port)],
-        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    base = f"http://127.0.0.1:{port}"
-    try:
-        for _ in range(50):
-            if proc.poll() is not None:
-                pytest.fail("server terminato durante l'avvio")
-            try:
-                requests.get(base, timeout=0.2)
-                break
-            except requests.RequestException:
-                time.sleep(0.1)
-        yield base, fake_data
-    finally:
-        proc.terminate()
-        proc.wait(timeout=5)
-
-
-# Nomi e payload rappresentano le tre operazioni pubbliche attese.
 ROUTES = [
     ("/api/stelle", {"asin": "B000000001", "stelle": 5}),
     ("/api/raccolte", {"asin": "B000000001", "raccolta": "Da leggere"}),
@@ -53,52 +20,99 @@ ROUTES = [
 ]
 
 
-@pytest.mark.parametrize("route,payload", ROUTES)
-def test_post_senza_token_403(server, route, payload):
-    base, _ = server
-    assert requests.post(base + route, json=payload).status_code == 403
+def _request(base, method, route="/", payload=None, headers=None):
+    from urllib.parse import urlsplit
+
+    parsed = urlsplit(base)
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=2)
+    body = None if payload is None else __import__("json").dumps(payload)
+    request_headers = dict(headers or {})
+    if body is not None:
+        request_headers["Content-Type"] = "application/json"
+    conn.request(method, route, body=body, headers=request_headers)
+    response = conn.getresponse()
+    status = response.status
+    response.read()
+    conn.close()
+    return status
 
 
-@pytest.mark.parametrize("route,payload", ROUTES)
-def test_get_su_rotta_scrittura_405(server, route, payload):
-    base, _ = server
-    assert requests.get(base + route).status_code == 405
+class TestScrittureHTTP(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.data = Path(self.temp.name) / "dati"
+        self.data.mkdir()
+        (self.data / "libreria.tsv").write_text("asin\ttitolo\nB000000001\tLibro di prova\n", encoding="utf-8")
+        (self.data / "posizioni.tsv").write_text("asin\tposizione\nB000000001\t1\n", encoding="utf-8")
+        (self.data / "voti.tsv").write_text("asin\tstelle\nB000000001\t4\n", encoding="utf-8")
+        (self.data / "storico.tsv").write_text("asin\tdata\nB000000001\t2026-01-01\n", encoding="utf-8")
+        env = os.environ.copy()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        env.update({
+            "CARBONELLA_PORT": str(port),
+            "CARBONELLA_DATI": str(self.data),
+            "CARBONELLA_BACKUP": str(self.data / "backup"),
+            "CARBONELLA_LIBRI": str(self.data / "libri"),
+            "CARBONELLA_STATIC": str(ROOT / "static"),
+        })
+        self.base, self.proc = self._start_server(env)
+        self.addCleanup(self._stop_server, self.proc)
 
-
-def test_scrittura_token_tsv_compatibile_parser(server):
-    base, data = server
-    response = requests.post(base + ROUTES[0][0], json=ROUTES[0][1], headers={"X-Carbonella-Token": "test-token"})
-    assert response.status_code in (200, 201, 204)
-    tsv = next(data.rglob("*.tsv"))
-    parser = importlib.import_module("src.library")
-    assert parser.parse_tsv(tsv.read_text(encoding="utf-8"))
-
-
-def test_scrittura_crea_backup_datato_prima(server):
-    base, data = server
-    requests.post(base + ROUTES[0][0], json=ROUTES[0][1], headers={"X-Carbonella-Token": "test-token"})
-    backups = [p for p in data.rglob("*") if p.is_file() and "backup" in p.name.lower()]
-    assert backups and any(time.strftime("%Y%m%d") in p.name for p in backups)
-
-
-@pytest.mark.parametrize("route,payload", ROUTES)
-def test_post_disabilitato_senza_flag(tmp_path, route, payload):
-    env = os.environ.copy()
-    env.pop("CARBONELLA_SCRITTURE", None)
-    env["CARBONELLA_DATA_DIR"] = str(tmp_path)
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    proc = subprocess.Popen([sys.executable, str(ROOT / "server.py"), "--host", "127.0.0.1", "--port", str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
+    def _start_server(self, env):
+        port = int(env["CARBONELLA_PORT"])
+        proc = subprocess.Popen([sys.executable, str(ROOT / "server.py")], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         base = f"http://127.0.0.1:{port}"
         for _ in range(50):
+            if proc.poll() is not None:
+                self.fail("server terminato durante l'avvio")
             try:
-                requests.get(base, timeout=0.2)
+                _request(base, "GET")
                 break
-            except requests.RequestException:
+            except (OSError, http.client.HTTPException):
                 time.sleep(0.1)
-        assert requests.post(base + route, json=payload, headers={"X-Carbonella-Token": "test-token"}).status_code == 405
-    finally:
+        return base, proc
+
+    @staticmethod
+    def _stop_server(proc):
         proc.terminate()
         proc.wait(timeout=5)
+
+    def test_post_senza_token_403(self):
+        for route, payload in ROUTES:
+            with self.subTest(route=route):
+                self.assertEqual(_request(self.base, "POST", route, payload), 403)
+
+    def test_get_su_rotta_scrittura_405(self):
+        for route, payload in ROUTES:
+            with self.subTest(route=route):
+                self.assertEqual(_request(self.base, "GET", route), 405)
+
+    def test_scrittura_token_tsv_compatibile_parser(self):
+        response = _request(self.base, "POST", ROUTES[0][0], ROUTES[0][1], {"X-Carbonella-Token": "test-token"})
+        self.assertIn(response.status_code, (200, 201, 204))
+        tsv = next(self.data.rglob("*.tsv"))
+        parser = importlib.import_module("src.library")
+        self.assertTrue(parser.parse_tsv(tsv.read_text(encoding="utf-8")))
+
+    def test_scrittura_crea_backup_datato_prima(self):
+        _request(self.base, "POST", ROUTES[0][0], ROUTES[0][1], {"X-Carbonella-Token": "test-token"})
+        backups = [p for p in self.data.rglob("*") if p.is_file() and "backup" in p.name.lower()]
+        self.assertTrue(backups and any(time.strftime("%Y%m%d") in p.name for p in backups))
+
+    def test_post_disabilitato_senza_flag(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = os.environ.copy()
+            env.pop("CARBONELLA_SCRITTURE", None)
+            env["CARBONELLA_DATA_DIR"] = directory
+            base, proc = self._start_server(env)
+            self.addCleanup(self._stop_server, proc)
+            for route, payload in ROUTES:
+                with self.subTest(route=route):
+                    self.assertEqual(_request(base, "POST", route, payload, {"X-Carbonella-Token": "test-token"}), 405)
+
+
+if __name__ == "__main__":
+    unittest.main()

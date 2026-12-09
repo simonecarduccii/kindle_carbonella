@@ -6,6 +6,7 @@ Serve anche GET / e /static/* dalla cartella static/ (stessa origine, niente COR
 Non scrive nulla, non apre i libri, non contatta mai il Kindle.
 """
 import hashlib
+import hmac
 import json
 import mimetypes
 import os
@@ -352,6 +353,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
         try:
+            if url.path == "/api/stelle":
+                return self._non_ammesso()
             if url.path == "/api/stato":
                 return self._json(200, risposta_stato(self.cfg))
             if url.path == "/api/libreria":
@@ -374,7 +377,46 @@ class Handler(BaseHTTPRequestHandler):
     def _non_ammesso(self):
         self._errore(405, "metodo_non_ammesso", "Il servizio è in sola lettura: solo GET.")
 
-    do_POST = do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _non_ammesso
+    def do_POST(self):
+        porta = self.server.server_address[1]
+        if self.headers.get("Host", "") not in (f"127.0.0.1:{porta}", f"localhost:{porta}"):
+            return self._errore(403, "host_non_ammesso", "Indirizzo non ammesso.")
+        if urlsplit(self.path).path != "/api/stelle":
+            return self._non_ammesso()
+        if os.environ.get("CARBONELLA_SCRITTURE") != "1":
+            return self._non_ammesso()
+        token = os.environ.get("CARBONELLA_TOKEN", "")
+        if not token or not hmac.compare_digest(self.headers.get("X-Carbonella-Token", ""), token):
+            return self._errore(403, "token_non_valido", "Token non valido.")
+        try:
+            lunghezza = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(lunghezza))
+            asin, stelle = payload.get("asin"), payload.get("stelle")
+            if not isinstance(asin, str) or not asin.strip() or type(stelle) is not int or not 0 <= stelle <= 10:
+                raise ValueError
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return self._errore(400, "corpo_non_valido", "Corpo JSON non valido.")
+        from strumenti.scrittura_sicura import backup_dati, scrivi_tsv_atomico
+        percorso = self.cfg.dati / "voti.tsv"
+        backup_dati(os.environ.get("CARBONELLA_DATI", self.cfg.dati), os.environ.get("CARBONELLA_BACKUP", self.cfg.backup))
+        import csv
+        try:
+            with percorso.open(encoding="utf-8", newline="") as stream:
+                righe = list(csv.reader(stream, delimiter="\t"))
+        except FileNotFoundError:
+            righe = [["asin", "stelle"]]
+        if not righe:
+            righe = [["asin", "stelle"]]
+        for riga in righe[1:]:
+            if riga and riga[0] == asin:
+                riga[1] = str(stelle)
+                break
+        else:
+            righe.append([asin, str(stelle)])
+        scrivi_tsv_atomico(percorso, righe)
+        self._json(200, {"ok": True})
+
+    do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _non_ammesso
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))

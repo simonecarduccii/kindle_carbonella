@@ -262,6 +262,78 @@
     monta([intestazione("Stato Kindle", "sola lettura · il pannello non contatta il Kindle"), grande, schede, motivo, elenco]);
   }
 
+  // ---- Zona drop (home): solo interfaccia. Nessun invio al server, nessuna copia, nessuna scrittura.
+  // inizio-estensioni-ammesse
+  var ESTENSIONI_AMMESSE = ["epub", "mobi", "azw3", "pdf"];
+  function estensioneAmmessa(nome) {
+    var m = /\.([^.\/\\]+)$/.exec(String(nome || ""));
+    return !!m && ESTENSIONI_AMMESSE.indexOf(m[1].toLowerCase()) >= 0;
+  }
+  // fine-estensioni-ammesse
+
+  function rigaTrascinato(f) {
+    var riga = el("div", "riga");
+    var tx = el("div", "riga-testo");
+    tx.appendChild(el("span", "pallino"));
+    var testi = el("div", "testi");
+    testi.appendChild(el("p", "riga-titolo", f.name));
+    testi.appendChild(el("p", "riga-meta", dimensione(f.size)));
+    tx.appendChild(testi);
+    riga.appendChild(tx);
+    var est = f.name.split(".").pop().toUpperCase();
+    riga.appendChild(pillola(est, ""));
+    return riga;
+  }
+  function preparaZonaDrop() {
+    var area = document.getElementById("zona-drop-area");
+    var messaggio = document.getElementById("zona-drop-messaggio");
+    var elenco = document.getElementById("zona-drop-elenco");
+    if (!area) return;
+    var profondita = 0;
+    function haFile(e) {
+      var tipi = e.dataTransfer && e.dataTransfer.types;
+      return !!tipi && Array.prototype.indexOf.call(tipi, "Files") >= 0;
+    }
+    area.addEventListener("dragenter", function (e) {
+      if (!haFile(e)) return;
+      e.preventDefault();
+      profondita++;
+      area.classList.add("attiva");
+    });
+    area.addEventListener("dragover", function (e) {
+      if (!haFile(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    });
+    area.addEventListener("dragleave", function () {
+      profondita = Math.max(0, profondita - 1);
+      if (!profondita) area.classList.remove("attiva");
+    });
+    area.addEventListener("drop", function (e) {
+      e.preventDefault();
+      profondita = 0;
+      area.classList.remove("attiva");
+      var file = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+      var accettati = file.filter(function (f) { return estensioneAmmessa(f.name); });
+      var ignorati = file.filter(function (f) { return !estensioneAmmessa(f.name); });
+      elenco.replaceChildren.apply(elenco, accettati.map(rigaTrascinato));
+      elenco.hidden = !accettati.length;
+      if (ignorati.length) {
+        messaggio.textContent = plurale(ignorati.length, "file ignorato", "file ignorati") +
+          " perché non è EPUB, MOBI, AZW3 o PDF: " + ignorati.map(function (f) { return f.name; }).join(", ");
+        messaggio.hidden = false;
+      } else if (!accettati.length) {
+        messaggio.textContent = "Nessun file ricevuto.";
+        messaggio.hidden = false;
+      } else {
+        messaggio.hidden = true;
+      }
+    });
+    // Un file lasciato cadere fuori dalla zona non deve aprirsi nella finestra.
+    window.addEventListener("dragover", function (e) { e.preventDefault(); });
+    window.addEventListener("drop", function (e) { e.preventDefault(); });
+  }
+
   // ---- Router
   var ultima = 0;
   function pagina() {
@@ -271,6 +343,8 @@
   function mostra() {
     var p = pagina();
     var ticket = ++ultima;
+    var zona = document.getElementById("zona-drop");
+    if (zona) zona.hidden = p !== "libreria";
     Array.prototype.forEach.call(document.querySelectorAll(".voce"), function (a) {
       if (a.getAttribute("data-pagina") === p) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
@@ -292,6 +366,7 @@
       monta([intestazione("Carbonella", "il servizio non risponde"), vuoto("Dati non disponibili", e.message, "Errore")]);
     });
   }
+  preparaZonaDrop();
   window.addEventListener("hashchange", mostra);
   mostra();
 })();

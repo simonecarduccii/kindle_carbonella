@@ -1,5 +1,8 @@
 """Controlli sui file statici del pannello (nessun server, nessun dato)."""
+import json
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -29,6 +32,36 @@ class PannelloStatico(unittest.TestCase):
         self.assertIn("La cartella dei libri non esiste", js)
         self.assertIn("Nessun libro nuovo", js)
         self.assertNotIn("monospace", (STATIC / "pannello.css").read_text(encoding="utf-8"))
+
+    def test_home_ha_la_zona_drop(self):
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="zona-drop"', html)
+        self.assertIn('id="zona-drop-area"', html)
+        self.assertIn('id="zona-drop-elenco"', html)
+        self.assertIn("Trascina qui i libri nuovi", html)
+        js = (STATIC / "pannello.js").read_text(encoding="utf-8")
+        for evento in ("dragenter", "dragover", "dragleave", "drop"):
+            self.assertIn('"%s"' % evento, js)
+        # Solo interfaccia: nessun invio, nessuna lettura del contenuto dei file.
+        for vietato in ("FormData", "FileReader", "XMLHttpRequest", "PUT", "DELETE"):
+            self.assertNotIn(vietato, js)
+        self.assertEqual(js.count("fetch("), 1)
+
+    def test_js_riconosce_le_estensioni_ammesse(self):
+        js = (STATIC / "pannello.js").read_text(encoding="utf-8")
+        m = re.search(r"var ESTENSIONI_AMMESSE = (\[[^\]]*\]);", js)
+        self.assertIsNotNone(m)
+        self.assertEqual(json.loads(m.group(1)), ["epub", "mobi", "azw3", "pdf"])
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node non disponibile: controllata solo la lista")
+        blocco = re.search(r"// inizio-estensioni-ammesse(.*?)// fine-estensioni-ammesse", js, re.S).group(1)
+        nomi = ["romanzo.epub", "Saggio.PDF", "vecchio.mobi", "nuovo.Azw3", "note.txt",
+                "copertina.jpg", "senza-estensione", "finto.epub.zip", "cartella.pdf/file", ""]
+        prog = blocco + "\nprocess.stdout.write(JSON.stringify(%s.map(estensioneAmmessa)));" % json.dumps(nomi)
+        esito = subprocess.run([node, "-e", prog], capture_output=True, text=True, timeout=20, check=True)
+        self.assertEqual(json.loads(esito.stdout),
+                         [True, True, True, True, False, False, False, False, False, False])
 
 
 if __name__ == "__main__":

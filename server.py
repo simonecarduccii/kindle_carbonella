@@ -6,6 +6,7 @@ Serve anche GET / e /static/* dalla cartella static/ (stessa origine, niente COR
 Non scrive nulla, non apre i libri, non contatta mai il Kindle.
 """
 import hashlib
+import hmac
 import json
 import mimetypes
 import os
@@ -352,6 +353,10 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
         try:
+            if url.path in ("/api/stelle", "/api/in-evidenza"):
+                return self._non_ammesso()
+            if url.path == "/api/raccolte":
+                return self._non_ammesso()
             if url.path == "/api/stato":
                 return self._json(200, risposta_stato(self.cfg))
             if url.path == "/api/libreria":
@@ -374,7 +379,64 @@ class Handler(BaseHTTPRequestHandler):
     def _non_ammesso(self):
         self._errore(405, "metodo_non_ammesso", "Il servizio è in sola lettura: solo GET.")
 
-    do_POST = do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _non_ammesso
+    def do_POST(self):
+        porta = self.server.server_address[1]
+        if self.headers.get("Host", "") not in (f"127.0.0.1:{porta}", f"localhost:{porta}"):
+            return self._errore(403, "host_non_ammesso", "Indirizzo non ammesso.")
+        percorso_api = urlsplit(self.path).path
+        if percorso_api not in ("/api/stelle", "/api/raccolte", "/api/in-evidenza"):
+            return self._non_ammesso()
+        if os.environ.get("CARBONELLA_SCRITTURE") != "1":
+            return self._non_ammesso()
+        token = os.environ.get("CARBONELLA_TOKEN", "")
+        if not token or not hmac.compare_digest(self.headers.get("X-Carbonella-Token", ""), token):
+            return self._errore(403, "token_non_valido", "Token non valido.")
+        try:
+            lunghezza = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(lunghezza))
+            asin = payload.get("asin")
+            if not isinstance(asin, str) or not asin.strip():
+                raise ValueError
+            if percorso_api == "/api/stelle":
+                stelle = payload.get("stelle")
+                if type(stelle) is not int or not 0 <= stelle <= 10:
+                    raise ValueError
+            else:
+                if percorso_api == "/api/in-evidenza":
+                    in_evidenza = payload.get("in_evidenza")
+                    if type(in_evidenza) is not bool:
+                        raise ValueError
+                else:
+                    raccolta = payload.get("raccolta")
+                    if not isinstance(raccolta, str) or not raccolta.strip():
+                        raise ValueError
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return self._errore(400, "corpo_non_valido", "Corpo JSON non valido.")
+        from strumenti.scrittura_sicura import backup_dati, scrivi_tsv_atomico
+        nome_file = {"/api/stelle": "voti.tsv", "/api/raccolte": "raccolte.tsv",
+                     "/api/in-evidenza": "in_evidenza.tsv"}[percorso_api]
+        percorso = self.cfg.dati / nome_file
+        backup_dati(os.environ.get("CARBONELLA_DATI", self.cfg.dati), os.environ.get("CARBONELLA_BACKUP", self.cfg.backup))
+        import csv
+        try:
+            with percorso.open(encoding="utf-8", newline="") as stream:
+                righe = list(csv.reader(stream, delimiter="\t"))
+        except FileNotFoundError:
+            intestazione = ["asin", "stelle"] if percorso_api == "/api/stelle" else ["asin", "in_evidenza"] if percorso_api == "/api/in-evidenza" else ["asin", "raccolta"]
+            righe = [intestazione]
+        if not righe:
+            righe = [intestazione]
+        for riga in righe[1:]:
+            if riga and riga[0] == asin:
+                riga[1] = str(stelle) if percorso_api == "/api/stelle" else str(in_evidenza).lower() if percorso_api == "/api/in-evidenza" else raccolta
+                break
+        else:
+            valore = str(stelle) if percorso_api == "/api/stelle" else str(in_evidenza).lower() if percorso_api == "/api/in-evidenza" else raccolta
+            righe.append([asin, valore])
+        scrivi_tsv_atomico(percorso, righe)
+        self._json(200, {"ok": True})
+
+    do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _non_ammesso
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))

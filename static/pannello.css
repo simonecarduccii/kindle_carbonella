@@ -109,6 +109,20 @@ a { color: inherit; text-decoration: none; }
 .vuoto h2 { margin: 0; font: 700 24px/30px var(--font); }
 .vuoto p { margin: 0; font: 700 16px/22px var(--font); color: var(--testo-tenue); }
 
+/* Zona drop in home: solo interfaccia, nessun invio */
+.colonna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.colonna > .contenuto { flex: 1; }
+.zona-drop { margin: 40px 48px 0; display: flex; flex-direction: column; gap: var(--md); }
+.zona-drop[hidden] { display: none; }
+.zona-drop-area { border: 2px dashed var(--linea); border-radius: var(--raggio-lg); background: var(--superficie); padding: var(--xl) var(--lg); text-align: center; transition: border-color 120ms, background-color 120ms; }
+.zona-drop-area:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+.zona-drop-area.attiva { border-color: var(--accento); background: var(--accento-tenue); }
+.zona-drop-area.attiva .zona-drop-titolo { color: var(--accento); }
+.zona-drop-titolo { margin: 0; font: 600 17px/22px var(--font); }
+.zona-drop-aiuto { margin: var(--xs) 0 0; font: 400 13px/18px var(--font); color: var(--testo-tenue); }
+.zona-drop-messaggio { margin: 0; padding: 0 var(--xs); font: 600 13px/18px var(--font); color: var(--avviso-testo); }
+.zona-drop:not([hidden]) + .contenuto { padding-top: var(--xl); }
+
 /* Finestra stretta: la barra diventa una riga in alto */
 @media (max-width: 760px) {
   .app { flex-direction: column; }
@@ -116,6 +130,7 @@ a { color: inherit; text-decoration: none; }
   .barra-titolo { width: 100%; margin: 0 var(--xs) 4px; }
   .voce { min-height: 36px; padding: 6px 10px; font-size: 14px; gap: 8px; }
   .contenuto { padding: 24px 16px 24px; }
+  .zona-drop { margin: 24px 16px 0; }
   .titolo { font-size: 28px; line-height: 34px; }
   .griglia { grid-template-columns: repeat(auto-fill, 168px); justify-content: center; gap: 16px; }
   .riga { flex-wrap: wrap; gap: var(--sm); padding-bottom: var(--md); }

@@ -123,6 +123,21 @@ a { color: inherit; text-decoration: none; }
 .zona-drop-messaggio { margin: 0; padding: 0 var(--xs); font: 600 13px/18px var(--font); color: var(--avviso-testo); }
 .zona-drop:not([hidden]) + .contenuto { padding-top: var(--xl); }
 
+/* Stato del Kindle in home: collegamento, spazio libero, ultimo backup, pulsante Backup ora */
+.kindle-home { margin: 40px 48px 0; padding: var(--lg); background: var(--superficie); border-radius: var(--raggio-lg); display: flex; align-items: center; justify-content: space-between; gap: var(--lg); flex-wrap: wrap; }
+.kindle-home[hidden] { display: none; }
+.kindle-home-testo { min-width: 0; display: flex; flex-direction: column; gap: var(--xs); }
+.kindle-home-stato { margin: 0; }
+.kindle-home-titolo { margin: 0; font: 600 17px/22px var(--font); }
+.kindle-home-dettagli { margin: 0; font: 400 13px/18px var(--font); color: var(--testo-tenue); }
+.kindle-home-messaggio { margin: 0; font: 600 13px/18px var(--font); color: var(--testo-tenue); }
+.kindle-home-messaggio.avviso { color: var(--avviso-testo); }
+.bottone { font: 600 14px/20px var(--font); padding: var(--sm) var(--lg); border-radius: var(--raggio-md); border: 1px solid var(--accento); background: var(--accento); color: var(--sfondo); cursor: pointer; }
+.bottone:hover:not(:disabled) { filter: brightness(1.08); }
+.bottone:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+.bottone:disabled { background: var(--linea); border-color: var(--linea); color: var(--testo-tenue); cursor: not-allowed; }
+.kindle-home:not([hidden]) + .zona-drop { margin-top: var(--xl); }
+
 /* Finestra stretta: la barra diventa una riga in alto */
 @media (max-width: 760px) {
   .app { flex-direction: column; }
@@ -131,6 +146,7 @@ a { color: inherit; text-decoration: none; }
   .voce { min-height: 36px; padding: 6px 10px; font-size: 14px; gap: 8px; }
   .contenuto { padding: 24px 16px 24px; }
   .zona-drop { margin: 24px 16px 0; }
+  .kindle-home { margin: 24px 16px 0; }
   .titolo { font-size: 28px; line-height: 34px; }
   .griglia { grid-template-columns: repeat(auto-fill, 168px); justify-content: center; gap: 16px; }
   .riga { flex-wrap: wrap; gap: var(--sm); padding-bottom: var(--md); }

@@ -24,8 +24,20 @@ class PannelloStatico(unittest.TestCase):
     def test_solo_get_verso_api(self):
         js = (STATIC / "pannello.js").read_text(encoding="utf-8")
         chiamate = set(re.findall(r'carica\("(/[^"]+)"\)', js))
-        self.assertEqual(chiamate, {"/api/stato", "/api/libreria", "/api/letti", "/api/nuovi"})
-        self.assertNotIn("POST", js)
+        self.assertEqual(chiamate, {"/api/stato", "/api/libreria", "/api/letti", "/api/nuovi", "/api/kindle"})
+        # L'unico POST è quello del pulsante Backup ora, con il token.
+        self.assertEqual(js.count('method: "POST"'), 1)
+        self.assertEqual(re.findall(r'fetch\("(/api/[^"]+)", \{\s*method: "POST"', js), ["/api/backup-ora"])
+        self.assertIn("X-Carbonella-Token", js)
+
+    def test_home_ha_stato_kindle_e_backup_ora(self):
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        for id_ in ("kindle-home", "kindle-home-pillola", "kindle-home-dettagli", "kindle-home-backup"):
+            self.assertIn('id="%s"' % id_, html)
+        self.assertIn(">Backup ora</button>", html)
+        js = (STATIC / "pannello.js").read_text(encoding="utf-8")
+        for testo in ("Kindle collegato", "Kindle non collegato", "Collega il Kindle per fare il backup.", "ultimo backup il"):
+            self.assertIn(testo, js)
 
     def test_cartella_assente_distinta_dal_vuoto(self):
         js = (STATIC / "pannello.js").read_text(encoding="utf-8")
@@ -45,7 +57,7 @@ class PannelloStatico(unittest.TestCase):
         # Solo interfaccia: nessun invio, nessuna lettura del contenuto dei file.
         for vietato in ("FormData", "FileReader", "XMLHttpRequest", "PUT", "DELETE"):
             self.assertNotIn(vietato, js)
-        self.assertEqual(js.count("fetch("), 1)
+        self.assertEqual(js.count("fetch("), 2)  # carica() in GET e il POST di Backup ora
 
     def test_js_riconosce_le_estensioni_ammesse(self):
         js = (STATIC / "pannello.js").read_text(encoding="utf-8")

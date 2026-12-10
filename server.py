@@ -3,7 +3,9 @@
 
 Solo libreria standard. Ascolta solo su 127.0.0.1. Accetta solo GET.
 Serve anche GET / e /static/* dalla cartella static/ (stessa origine, niente CORS).
-Non scrive nulla, non apre i libri, non contatta mai il Kindle.
+Non apre i libri. Le rotte di sempre non contattano il Kindle; solo GET /api/kindle
+(ping e df via SSH) e POST /api/backup-ora (tar via SSH) lo leggono, mai in scrittura:
+vedi strumenti/kindle.py.
 """
 import hashlib
 import hmac
@@ -17,6 +19,8 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
+
+from strumenti import kindle
 
 VERSIONE = "0.1"
 HOST = "127.0.0.1"
@@ -294,6 +298,24 @@ def risposta_nuovi(cfg):
     return {"cartella_presente": presente, "totale": len(file), "file": file, "avvisi": avvisi}
 
 
+def scritture_attive():
+    return os.environ.get("CARBONELLA_SCRITTURE") == "1" and bool(os.environ.get("CARBONELLA_TOKEN"))
+
+
+def risposta_kindle(cfg, backup_ora):
+    """Stato attuale del Kindle: ping, spazio libero (df via SSH) e ultimo backup sul Mac."""
+    collegato = kindle.kindle_collegato()
+    libero = kindle.spazio_libero() if collegato else None
+    ultimo = kindle.ultimo_backup_kindle(cfg.backup)
+    return {
+        "collegato": collegato,
+        "spazio_libero_byte": libero,
+        "ultimo_backup": ultimo.astimezone().isoformat(timespec="seconds") if ultimo else None,
+        "scritture_attive": scritture_attive(),
+        "backup": backup_ora.stato(),
+    }
+
+
 def file_statico(cfg, percorso_url):
     """Percorso di un file sotto static/ o None. Blocca traversal e symlink che escono da static/."""
     if percorso_url == "/":
@@ -315,6 +337,7 @@ def file_statico(cfg, percorso_url):
 
 class Handler(BaseHTTPRequestHandler):
     cfg = None
+    backup_ora = None
     server_version = "CarbonellaPannello/" + VERSIONE
 
     def _json(self, stato, corpo):
@@ -355,8 +378,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if url.path in ("/api/stelle", "/api/in-evidenza"):
                 return self._non_ammesso()
-            if url.path == "/api/raccolte":
+            if url.path in ("/api/raccolte", "/api/backup-ora"):
                 return self._non_ammesso()
+            if url.path == "/api/kindle":
+                return self._json(200, risposta_kindle(self.cfg, self.backup_ora))
             if url.path == "/api/stato":
                 return self._json(200, risposta_stato(self.cfg))
             if url.path == "/api/libreria":
@@ -384,13 +409,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host", "") not in (f"127.0.0.1:{porta}", f"localhost:{porta}"):
             return self._errore(403, "host_non_ammesso", "Indirizzo non ammesso.")
         percorso_api = urlsplit(self.path).path
-        if percorso_api not in ("/api/stelle", "/api/raccolte", "/api/in-evidenza"):
+        if percorso_api not in ("/api/stelle", "/api/raccolte", "/api/in-evidenza", "/api/backup-ora"):
             return self._non_ammesso()
         if os.environ.get("CARBONELLA_SCRITTURE") != "1":
             return self._non_ammesso()
         token = os.environ.get("CARBONELLA_TOKEN", "")
         if not token or not hmac.compare_digest(self.headers.get("X-Carbonella-Token", ""), token):
             return self._errore(403, "token_non_valido", "Token non valido.")
+        if percorso_api == "/api/backup-ora":
+            return self._backup_ora()
         try:
             lunghezza = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(lunghezza))
@@ -436,6 +463,21 @@ class Handler(BaseHTTPRequestHandler):
         scrivi_tsv_atomico(percorso, righe)
         self._json(200, {"ok": True})
 
+    def _backup_ora(self):
+        """Copia /mnt/us/carbonella del Kindle sul Mac. Risponde 202 e lavora in un thread."""
+        if not kindle.kindle_collegato():
+            return self._errore(409, "kindle_non_collegato", "Kindle non collegato: collegalo e riprova.")
+        try:
+            avviato, valore = self.backup_ora.avvia(self.cfg.backup)
+        except OSError as exc:
+            sys.stderr.write(f"backup: {exc!r}\n")
+            return self._errore(500, "errore_interno", "Impossibile creare la cartella del backup.")
+        if not avviato:
+            messaggi = {"backup_in_corso": "C'è già un backup in corso.",
+                        "cartella_esistente": "Esiste già un backup di questo minuto: riprova tra poco."}
+            return self._errore(409, valore, messaggi[valore])
+        self._json(202, {"ok": True, "stato": "in_corso", "cartella": valore})
+
     do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _non_ammesso
 
     def log_message(self, fmt, *args):
@@ -443,7 +485,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def crea_server(cfg, porta=PORT):
-    h = type("H", (Handler,), {"cfg": cfg})
+    h = type("H", (Handler,), {"cfg": cfg, "backup_ora": kindle.BackupOra()})
     return ThreadingHTTPServer((HOST, porta), h)
 
 

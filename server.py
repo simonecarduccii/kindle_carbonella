@@ -355,6 +355,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if url.path == "/api/stelle":
                 return self._non_ammesso()
+            if url.path == "/api/raccolte":
+                return self._non_ammesso()
             if url.path == "/api/stato":
                 return self._json(200, risposta_stato(self.cfg))
             if url.path == "/api/libreria":
@@ -381,7 +383,8 @@ class Handler(BaseHTTPRequestHandler):
         porta = self.server.server_address[1]
         if self.headers.get("Host", "") not in (f"127.0.0.1:{porta}", f"localhost:{porta}"):
             return self._errore(403, "host_non_ammesso", "Indirizzo non ammesso.")
-        if urlsplit(self.path).path != "/api/stelle":
+        percorso_api = urlsplit(self.path).path
+        if percorso_api not in ("/api/stelle", "/api/raccolte"):
             return self._non_ammesso()
         if os.environ.get("CARBONELLA_SCRITTURE") != "1":
             return self._non_ammesso()
@@ -391,28 +394,36 @@ class Handler(BaseHTTPRequestHandler):
         try:
             lunghezza = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(lunghezza))
-            asin, stelle = payload.get("asin"), payload.get("stelle")
-            if not isinstance(asin, str) or not asin.strip() or type(stelle) is not int or not 0 <= stelle <= 10:
+            asin = payload.get("asin")
+            if not isinstance(asin, str) or not asin.strip():
                 raise ValueError
+            if percorso_api == "/api/stelle":
+                stelle = payload.get("stelle")
+                if type(stelle) is not int or not 0 <= stelle <= 10:
+                    raise ValueError
+            else:
+                raccolta = payload.get("raccolta")
+                if not isinstance(raccolta, str) or not raccolta.strip():
+                    raise ValueError
         except (ValueError, TypeError, json.JSONDecodeError):
             return self._errore(400, "corpo_non_valido", "Corpo JSON non valido.")
         from strumenti.scrittura_sicura import backup_dati, scrivi_tsv_atomico
-        percorso = self.cfg.dati / "voti.tsv"
+        percorso = self.cfg.dati / ("voti.tsv" if percorso_api == "/api/stelle" else "raccolte.tsv")
         backup_dati(os.environ.get("CARBONELLA_DATI", self.cfg.dati), os.environ.get("CARBONELLA_BACKUP", self.cfg.backup))
         import csv
         try:
             with percorso.open(encoding="utf-8", newline="") as stream:
                 righe = list(csv.reader(stream, delimiter="\t"))
         except FileNotFoundError:
-            righe = [["asin", "stelle"]]
+            righe = [["asin", "stelle"]] if percorso_api == "/api/stelle" else [["asin", "raccolta"]]
         if not righe:
-            righe = [["asin", "stelle"]]
+            righe = [["asin", "stelle"]] if percorso_api == "/api/stelle" else [["asin", "raccolta"]]
         for riga in righe[1:]:
             if riga and riga[0] == asin:
-                riga[1] = str(stelle)
+                riga[1] = str(stelle) if percorso_api == "/api/stelle" else raccolta
                 break
         else:
-            righe.append([asin, str(stelle)])
+            righe.append([asin, str(stelle) if percorso_api == "/api/stelle" else raccolta])
         scrivi_tsv_atomico(percorso, righe)
         self._json(200, {"ok": True})
 

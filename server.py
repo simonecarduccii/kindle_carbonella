@@ -3,7 +3,9 @@
 
 Solo libreria standard. Ascolta solo su 127.0.0.1. Accetta solo GET.
 Serve anche GET / e /static/* dalla cartella static/ (stessa origine, niente CORS).
-Non apre i libri. Le rotte di sempre non contattano il Kindle; solo GET /api/kindle
+Non apre i libri, tranne GET /api/copertina che legge (solo lettura) gli EPUB sul Mac
+per estrarne la copertina in una cache fuori dal repo: vedi strumenti/copertine.py.
+Le rotte di sempre non contattano il Kindle; solo GET /api/kindle
 (ping e df via SSH) e POST /api/backup-ora (tar via SSH) lo leggono, mai in scrittura:
 vedi strumenti/kindle.py.
 """
@@ -20,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from strumenti import kindle
+from strumenti import copertine, kindle
 
 VERSIONE = "0.1"
 HOST = "127.0.0.1"
@@ -35,10 +37,13 @@ class Config:
     backup: Path
     libri: Path
     static: Path = None
+    copertine: Path = None  # cache delle copertine, fuori dal repo
 
     def __post_init__(self):
         if self.static is None:
             self.static = Path(__file__).resolve().parent / "static"
+        if self.copertine is None:
+            self.copertine = copertine.cartella_cache_predefinita()
 
     @classmethod
     def da_ambiente(cls):
@@ -155,7 +160,7 @@ def calcola_libreria(f):
         if not pagine:
             pagine = intero(campo(r, 7)) or None
         libri.append({
-            "id": hashlib.sha1(r[0].encode("utf-8")).hexdigest()[:12],
+            "id": id_libro(r[0]),
             "titolo": campo(r, 3),
             "autore": campo(r, 4),
             "editore": campo(r, 6),
@@ -298,6 +303,18 @@ def risposta_nuovi(cfg):
     return {"cartella_presente": presente, "totale": len(file), "file": file, "avvisi": avvisi}
 
 
+def id_libro(percorso):
+    return hashlib.sha1(percorso.encode("utf-8")).hexdigest()[:12]
+
+
+def copertina_libro(cfg, asin):
+    """(byte, tipo) della copertina del libro con questo id (campo `id` di /api/libreria), o None."""
+    for r in Fonti(cfg).righe("libreria.tsv"):
+        if r and r[0] and id_libro(r[0]) == asin:
+            return copertine.copertina(r[0], cfg.libri, cfg.copertine)
+    return None
+
+
 def scritture_attive():
     return os.environ.get("CARBONELLA_SCRITTURE") == "1" and bool(os.environ.get("CARBONELLA_TOKEN"))
 
@@ -366,6 +383,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(dati)
 
+    def _immagine(self, dati, tipo):
+        self.send_response(200)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Cache-Control", "private, max-age=300")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(dati)))
+        self.end_headers()
+        self.wfile.write(dati)
+
     def _errore(self, stato, codice, messaggio):
         self._json(stato, {"errore": codice, "messaggio": messaggio})
 
@@ -393,6 +419,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, risposta_letti(self.cfg, anno))
             if url.path == "/api/nuovi":
                 return self._json(200, risposta_nuovi(self.cfg))
+            if url.path == "/api/copertina":
+                asin = query.get("asin", [""])[0]
+                if not re.fullmatch(r"[0-9a-f]{12}", asin):
+                    return self._errore(400, "parametro_non_valido", "Il parametro asin deve essere l'id del libro.")
+                trovata = copertina_libro(self.cfg, asin)
+                if trovata is None:
+                    return self._errore(404, "copertina_assente", "Copertina non disponibile.")
+                return self._immagine(*trovata)
         except Exception as exc:  # mai far cadere il servizio per un file strano
             sys.stderr.write(f"errore interno: {exc!r}\n")
             return self._errore(500, "errore_interno", "Errore nella lettura dei dati.")

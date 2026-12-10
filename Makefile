@@ -11,6 +11,7 @@
 #   make avvia      avvia Carbonella sul Kindle via SSH (come dal menu KUAL)
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
+#   make test       test host del voto (build/test-voti)
 #   make clean
 #
 # Serve Zig come cross-compilatore (su Mac: brew install zig).
@@ -43,6 +44,14 @@ build/carbonella-sim: $(SRC) $(HDR) $(MINIZ)
 	$(CC_HOST) -O2 -g -std=gnu11 $(DEFS) $(WARN) -o $@ $(SRC) $(MINIZ) -lm
 
 sim: build/carbonella-sim
+
+# Test host del voto: testo, mezza stella, riscrittura di dati/voti.tsv (titolo, autore, voto 0..10).
+build/test-voti: strumenti/prova/test-voti.c src/library.c src/util.c src/epub.c $(HDR) $(MINIZ)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-voti.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
+
+test: build/test-voti
+	./build/test-voti
 
 # A quick tour with the books of the Figma Home: grid, Home menu (new collection with the on-screen
 # keyboard, add a book to a collection, save as finished, settings), a book: bookmark, go to page,
@@ -108,4 +117,4 @@ diagnosi:
 clean:
 	rm -rf build dist
 
-.PHONY: all sim prova dist installa dati-scarica consigli consigli-invia avvia log diagnosi clean
+.PHONY: all sim test prova dist installa dati-scarica consigli consigli-invia avvia log diagnosi clean

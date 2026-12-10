@@ -481,11 +481,39 @@ static Key wait_key(App *a, int *raw)
 
 /* ----------------------------------------------------------- menu panel */
 
+/* The Voto row: saves at once in dati/voti.tsv and says it in the log; if the file cannot be written the
+ * reader sees it (before 10 Dec the error was ignored and the rating stayed only in memory). */
+static int rating_save(App *a, LibEntry *e, int rating2)
+{
+    errno = 0;
+    int rc = rating_set(a->data, e, rating2);
+    if (rc == 0) {
+        log_msg("rating: %s / %s = %d half stars in %s/voti.tsv", e->title, e->author, rating2, a->data);
+        return 0;
+    }
+    log_msg("rating: could not write %s/voti.tsv: %s", a->data, errno ? strerror(errno) : "?");
+    message(a, "Voto non salvato", "Non riesco a scrivere dati/voti.tsv sul Kindle.", REFRESH_PARTIAL);
+    input_wait(3000, NULL);
+    return -1;
+}
+
 typedef struct {
     const char *label;
     char value[48];
     MenuIcon icon;
 } Row;
+
+/* A Voto row shows only five stars, changed with left/right, no "‹ ›" around them (Simone, 10 Dec): its
+ * value is STARS_MARK followed by the rating in half stars + 1. */
+#define STARS_MARK '\x01'
+static void stars_value(Row *r, int rating2)
+{
+    r->value[0] = STARS_MARK;
+    r->value[1] = (char)(rating2 + 1);
+    r->value[2] = 0;
+}
+
+static void stars_draw(Canvas *c, float x, float y, int rating2, uint8_t ink);
 
 #define PANEL_END -100
 
@@ -507,6 +535,12 @@ static int panel_run(App *a, Row *rows, int n, int *selp, const char *footer_l, 
             char val[64];
             const char *v = rows[i].value;
             int step = (steppers >> i) & 1;
+            if (rows[i].value[0] == STARS_MARK) { /* only the five stars, changed with left/right */
+                int ry = y0 + 17 + i * 56;
+                ui_menu_row(&a->cv, 16, ry, a->W - 32, rows[i].label, "", ICON_NONE, i == sel);
+                stars_draw(&a->cv, a->W - 16 - 20 - 116, ry + 18, rows[i].value[1] - 1, i == sel ? G_LEGGERO : G_GRAFITE);
+                continue;
+            }
             if (step) {
                 snprintf(val, sizeof val, "\xE2\x80\xB9  %s  \xE2\x80\xBA", rows[i].value);
                 v = val;
@@ -3121,7 +3155,7 @@ static int reader_menu(App *a)
         { "Dimensione carattere", "", ICON_NONE },
         { "Segnalibri", "", ICON_ARROW },
         { "Evidenziazioni", "", ICON_ARROW },
-        { "Voto", "", ICON_NONE }, /* half stars, saved at every change in dati/voti.tsv */
+        { "Voto", "", ICON_NONE }, /* five half stars, saved at every change in dati/voti.tsv */
         { "Pagine del cartaceo", "", ICON_ARROW }, /* Simone, 17 nov: written by hand */
     };
     int redraw = 1;
@@ -3139,7 +3173,7 @@ static int reader_menu(App *a)
             snprintf(rows[M_HLS].value, sizeof rows[M_HLS].value, "%d", a->nhls);
         else
             rows[M_HLS].value[0] = 0;
-        rating_text(a->entry->rating2, rows[M_RATING].value, sizeof rows[M_RATING].value);
+        stars_value(&rows[M_RATING], a->entry->rating2);
         if (a->entry->print_pages > 0)
             snprintf(rows[M_PRINT].value, sizeof rows[M_PRINT].value, "%d", a->entry->print_pages);
         else
@@ -3160,7 +3194,8 @@ static int reader_menu(App *a)
         switch (r) {
         case -2: /* left/right on the size or the rating row */
             if (sel == M_RATING) {
-                rating_set(a->data, a->entry, rating_step(a->entry->rating2, k == K_RIGHT ? 1 : -1));
+                if (rating_save(a, a->entry, rating_step(a->entry->rating2, k == K_RIGHT ? 1 : -1)) != 0)
+                    redraw = 1;
                 continue;
             }
             change_size(a, k == K_RIGHT ? 1 : -1);
@@ -3173,7 +3208,8 @@ static int reader_menu(App *a)
             redraw = 1;
             continue;
         case M_RATING: /* centre: next half star, after 5 stars back to none */
-            rating_set(a->data, a->entry, a->entry->rating2 >= 10 ? 0 : a->entry->rating2 + 1);
+            if (rating_save(a, a->entry, a->entry->rating2 >= 10 ? 0 : a->entry->rating2 + 1) != 0)
+                redraw = 1;
             sel = M_RATING;
             continue;
         case M_MARK: bookmark_toggle(a); return -1;
@@ -3975,10 +4011,11 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
     /* ids of the rows, in the order of the Figma panels "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6)
      * and, since 2 Dec, "Libreria" 152:3524 and the Home with "Togli dalla scrivania" */
     enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_ADVICE, R_GOAL, R_SORT, R_SETTINGS };
+    /* Consigli first (Simone, 10 Dec: "non compare"): the first row, seen as soon as the menu opens */
     static const int ORDER[3][10] = {
-        { R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_ADVICE, R_GOAL, R_SORT, R_SETTINGS, -1 },
-        { R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_ADVICE, R_GOAL, R_SETTINGS, -1 },
-        { R_PUT, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_ADVICE, R_SETTINGS, -1, -1 },
+        { R_ADVICE, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, -1 },
+        { R_ADVICE, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SETTINGS, -1 },
+        { R_ADVICE, R_PUT, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_SETTINGS, -1, -1 },
     };
     int ids[10], n = 0;
     for (int i = 0; i < 10 && ORDER[mode][i] >= 0; i++)
@@ -4035,7 +4072,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
             snprintf(rows[is_sort].value, sizeof rows[is_sort].value, "%s", SORTS[a->sort]);
         if (is_rating >= 0) {
             if (rated)
-                rating_text(rated->rating2, rows[is_rating].value, sizeof rows[is_rating].value);
+                stars_value(&rows[is_rating], rated->rating2);
             else
                 snprintf(rows[is_rating].value, sizeof rows[is_rating].value, "Scegli un libro");
         }
@@ -4053,7 +4090,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
                     input_wait(3000, NULL);
                     return changed;
                 }
-                rating_set(a->data, rated, r == -2 ? rating_step(rated->rating2, dir) : rated->rating2 >= 10 ? 0 : rated->rating2 + 1);
+                rating_save(a, rated, r == -2 ? rating_step(rated->rating2, dir) : rated->rating2 >= 10 ? 0 : rated->rating2 + 1);
                 changed = 1; /* the Home is drawn again when the menu closes */
                 continue;
             }
@@ -4364,7 +4401,7 @@ static int initial_sel(const Cell *cells, int n, const LibEntry *focus)
 
 /* Rating star 20 x 20 (component "Stella" 148:3318): fill 0 = empty, 1 = half (left half full,
  * polygon cut at the centre x), 2 = full; the outline always has a 1.5 px line. */
-static void star(Canvas *c, float x, float y, int fill)
+static void star(Canvas *c, float x, float y, int fill, uint8_t ink)
 {
     float p[22];
     for (int i = 0; i < 10; i++) {
@@ -4375,7 +4412,7 @@ static void star(Canvas *c, float x, float y, int fill)
     p[20] = p[0];
     p[21] = p[1];
     if (fill == 2) {
-        canvas_polygon(c, p, 10, G_NERO);
+        canvas_polygon(c, p, 10, ink);
     } else if (fill == 1) {
         float h[24], cx = x + 10;
         int m = 0;
@@ -4395,16 +4432,16 @@ static void star(Canvas *c, float x, float y, int fill)
             }
         }
         if (m >= 3)
-            canvas_polygon(c, h, m, G_NERO);
+            canvas_polygon(c, h, m, ink);
     }
-    canvas_polyline(c, p, 11, 1.5f, G_NERO);
+    canvas_polyline(c, p, 11, 1.5f, ink);
 }
 
 /* The five stars of a rating in half stars (0..10). */
-static void stars_draw(Canvas *c, float x, float y, int rating2)
+static void stars_draw(Canvas *c, float x, float y, int rating2, uint8_t ink)
 {
     for (int s = 0; s < 5; s++)
-        star(c, x + s * 24, y, rating2 >= 2 * s + 2 ? 2 : rating2 == 2 * s + 1 ? 1 : 0);
+        star(c, x + s * 24, y, rating2 >= 2 * s + 2 ? 2 : rating2 == 2 * s + 1 ? 1 : 0, ink);
 }
 
 /* Centre on a book read that is not on the Kindle (148:4834): a card 504 wide at x 48, y 150, border 2,
@@ -4460,7 +4497,7 @@ static int ghost_card(App *a, const LibEntry *e)
             iy += 23 + 8;
         }
         if (rating > 0) {
-            stars_draw(c, ix, iy, rating);
+            stars_draw(c, ix, iy, rating, G_GRAFITE);
             iy += 20 + 8;
         }
         iy -= 8;

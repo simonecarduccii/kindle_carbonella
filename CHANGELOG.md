@@ -4,6 +4,15 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 
 ## Non rilasciato
 
+**1.2.1 · correzioni dopo la prova sul Kindle (10 dicembre)**
+- La riga **Voto** mostra solo **cinque stelle disegnate** (mezze stelle comprese), cambiate con sinistra/destra:
+  niente più "‹ 3,5 stelle ›" accanto.
+- Il voto scrive nel registro (`rating: … in …/dati/voti.tsv`) e, se `dati/voti.tsv` non si può scrivere,
+  lo dice a schermo ("Voto non salvato") invece di tenerlo solo in memoria.
+- **Consigli** è la prima riga del menu della Home.
+- Numero di versione 1.2.1, in fondo al menu della Home: si vede subito se sul Kindle c'è il build nuovo.
+- `make test`: test host del voto (`build/test-voti`).
+
 **Voto a stelle**
 - **Voto da 0 a 5 stelle a mezzi punti** (3,5 stelle = 7 mezzi punti): riga **Voto** nel menu di lettura e
   nel menu della Home (per il libro col riquadro; senza libro: "Scegli prima un libro"). Sinistra/destra

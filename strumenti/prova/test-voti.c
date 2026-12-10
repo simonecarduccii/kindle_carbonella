@@ -1,9 +1,9 @@
 /* Test host dei pezzi puri del voto (testo, passo di mezza stella, voti.tsv):
- * cc -D_GNU_SOURCE -DMINIZ_NO_DEFLATE_APIS -DMINIZ_NO_ZLIB_APIS -DMINIZ_NO_TIME -std=gnu11 -Isrc \
- *    strumenti/prova/test-voti.c src/library.c src/util.c src/epub.c third_party/miniz/miniz.c -lm -o build/test-voti */
+ * make test (target build/test-voti nel Makefile). */
 #include <assert.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <unistd.h>
 #include "carbonella.h"
 
@@ -35,5 +35,31 @@ int main(void)
     fclose(f);
     assert(rows == 1 && ok);
     assert(rating_set(dir, &e, 11) == -1);
+    /* a second book, the extremes 0 and 10, the first book kept: one line each, title<TAB>author<TAB>0..10 */
+    LibEntry e2;
+    memset(&e2, 0, sizeof e2);
+    e2.title = "Le città invisibili";
+    e2.author = "Italo Calvino";
+    assert(rating_set(dir, &e2, 10) == 0 && e2.rating2 == 10);
+    assert(rating_set(dir, &e2, 0) == 0 && e2.rating2 == 0);
+    f = fopen(path, "r");
+    rows = 0;
+    int first = 0, second = 0;
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '#')
+            continue;
+        rows++;
+        first |= !strcmp(line, "Il nome della rosa\tUmberto Eco\t9\n");
+        second |= !strcmp(line, "Le città invisibili\tItalo Calvino\t0\n");
+    }
+    fclose(f);
+    assert(rows == 2 && first && second);
+    /* the folder missing: -1 (the app then says "Voto non salvato"), no file left behind */
+    char missing[400];
+    snprintf(missing, sizeof missing, "%s/manca", dir);
+    assert(rating_set(missing, &e, 5) == -1 && e.rating2 == 9);
+    unlink(path);
+    rmdir(dir);
+    puts("test-voti: ok");
     return 0;
 }

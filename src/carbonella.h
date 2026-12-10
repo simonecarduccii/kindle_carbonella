@@ -19,7 +19,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define CARBONELLA_VERSION "1.2.0"
+#define CARBONELLA_VERSION "1.2.1"
 
 /* ------------------------------------------------------------------ util */
 

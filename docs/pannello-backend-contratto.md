@@ -7,7 +7,7 @@ Tutti i dati negli esempi sono **finti**.
 
 - Python 3, **solo libreria standard**, come il Running Coach (`ThreadingHTTPServer`, `Cache-Control: no-store`, controllo dell'header `Host`).
 - **Sola lettura.** Il servizio accetta solo `GET` (altri metodi: `405`). Non scrive su `dati/`, su `~/backup-kindle` né altrove.
-- **Mai verso il Kindle:** nessun SSH, nessuna connessione a `192.168.15.244` o simili. Lo stato del Kindle si ricava solo da file locali.
+- **Mai verso il Kindle (rotte della tappa 1):** nessun SSH, nessuna connessione a `192.168.15.244` o simili. Uniche eccezioni, in sola lettura: `GET /api/kindle` e `POST /api/backup-ora` (sotto).
 - **Libri nuovi:** solo l'elenco dei nomi in `~/Libri-Kindle` (`os.scandir`): i file non vengono aperti, letti né toccati.
 - **Dati personali mai nel git:** `dati/` è già in `.gitignore`; i test usano solo dati finti in cartelle temporanee.
 
@@ -159,6 +159,28 @@ Solo l'**elenco dei nomi** dei file in `CARBONELLA_LIBRI` (non ricorsivo, niente
 ```
 
 Dimensione e data vengono da `stat()` sulla voce (non apre il file). Cartella assente: `cartella_presente: false`, `file: []`, avviso.
+
+### `GET /api/kindle`
+
+Stato attuale del Kindle, per la home. `ping -c 1 -t 3 192.168.15.244` (come `strumenti/apri-pannello.sh`);
+solo se risponde, `ssh root@192.168.15.244 'df -k /mnt/us'` per lo spazio libero. Nessun comando modifica il Kindle.
+
+```json
+{"collegato": true, "spazio_libero_byte": 1856356352, "ultimo_backup": "2026-12-05T18:30:00+01:00",
+ "scritture_attive": true, "backup": {"in_corso": false, "ultimo": null}}
+```
+
+`ultimo_backup` viene dal nome della cartella più recente `~/backup-kindle/carbonella-AAAAMMGG-HHMM/` che contiene `carbonella/`.
+`backup.ultimo`, dopo un Backup ora, vale `{"esito": "riuscito"|"fallito", "cartella", "messaggio", "finito_il"}`.
+
+### `POST /api/backup-ora`
+
+Solo con `CARBONELLA_SCRITTURE=1` (altrimenti `405`) e header `X-Carbonella-Token` uguale a `CARBONELLA_TOKEN` (altrimenti `403`).
+Kindle non raggiungibile col ping: `409 kindle_non_collegato`. Backup già in corso o cartella dello stesso minuto già presente: `409`.
+Altrimenti risponde subito `202 {"ok": true, "stato": "in_corso", "cartella": "carbonella-AAAAMMGG-HHMM"}` e in un thread esegue
+`ssh root@192.168.15.244 'tar -C /mnt/us -cf - carbonella' | tar -x -C ~/backup-kindle/.in-corso-carbonella-AAAAMMGG-HHMM`;
+se riesce rinomina la cartella in `carbonella-AAAAMMGG-HHMM` (così i dati letti non sono mai un backup a metà).
+Non cancella nulla: se fallisce, la cartella `.in-corso-…` resta com'è e l'errore compare in `GET /api/kindle`. `GET` su questa rotta: `405`.
 
 ## Errori
 

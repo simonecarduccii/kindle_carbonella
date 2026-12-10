@@ -1,4 +1,5 @@
-/* Pannello Carbonella (Mac): sola lettura. Solo GET verso /api/* della stessa origine; nessun contatto col Kindle. */
+/* Pannello Carbonella (Mac). GET verso /api/* della stessa origine; l'unica richiesta che non è GET è
+   il POST di "Backup ora" (/api/backup-ora), che copia il Kindle sul Mac senza mai scrivere sul Kindle. */
 (function () {
   "use strict";
 
@@ -334,6 +335,94 @@
     window.addEventListener("drop", function (e) { e.preventDefault(); });
   }
 
+  // ---- Stato del Kindle in home (GET /api/kindle) e pulsante Backup ora (POST /api/backup-ora)
+  var CHIAVE_TOKEN = "carbonella-token";
+  var attesaBackup = null;
+  function leggiToken() {
+    try { return sessionStorage.getItem(CHIAVE_TOKEN); } catch (e) { return null; }
+  }
+  function salvaToken(t) {
+    try { if (t) sessionStorage.setItem(CHIAVE_TOKEN, t); else sessionStorage.removeItem(CHIAVE_TOKEN); } catch (e) { /* ignora */ }
+  }
+  function messaggioKindle(testo, avviso) {
+    var m = document.getElementById("kindle-home-messaggio");
+    m.textContent = testo || "";
+    m.className = "kindle-home-messaggio" + (avviso ? " avviso" : "");
+    m.hidden = !testo;
+  }
+  function spazio(b) {
+    if (b === null || b === undefined) return "spazio libero non disponibile";
+    if (b >= 1e9) return (b / 1e9).toFixed(1).replace(".", ",") + " GB liberi";
+    return Math.round(b / 1e6) + " MB liberi";
+  }
+  function mostraKindle(k) {
+    var pil = document.getElementById("kindle-home-pillola");
+    var bottone = document.getElementById("kindle-home-backup");
+    pil.textContent = k.collegato ? "Kindle collegato" : "Kindle non collegato";
+    pil.className = "pillola" + (k.collegato ? " ok" : " avviso");
+    var dettagli = [];
+    if (k.collegato) dettagli.push(spazio(k.spazio_libero_byte));
+    dettagli.push(k.ultimo_backup ? "ultimo backup il " + dataLunga(k.ultimo_backup) : "nessun backup sul Mac");
+    document.getElementById("kindle-home-dettagli").textContent = dettagli.join(" · ");
+    var b = k.backup || {};
+    if (b.in_corso) {
+      bottone.disabled = true;
+      bottone.textContent = "Backup in corso…";
+      messaggioKindle("Copia di /mnt/us/carbonella in ~/backup-kindle: il Kindle viene solo letto.");
+      if (!attesaBackup) attesaBackup = setTimeout(function () { attesaBackup = null; aggiornaKindle(); }, 3000);
+      return;
+    }
+    bottone.textContent = "Backup ora";
+    if (!k.collegato) {
+      bottone.disabled = true;
+      messaggioKindle("Collega il Kindle per fare il backup.", true);
+    } else if (!k.scritture_attive) {
+      bottone.disabled = true;
+      messaggioKindle("Backup disattivato: avvia il pannello con CARBONELLA_SCRITTURE=1 e un token.", true);
+    } else {
+      bottone.disabled = false;
+      if (b.ultimo && b.ultimo.esito === "fallito") messaggioKindle("Ultimo backup non riuscito: " + b.ultimo.messaggio, true);
+      else if (b.ultimo) messaggioKindle("Backup completato in ~/backup-kindle/" + b.ultimo.cartella + ".");
+      else messaggioKindle("");
+    }
+  }
+  function aggiornaKindle() {
+    var sezione = document.getElementById("kindle-home");
+    if (!sezione || sezione.hidden) return;
+    carica("/api/kindle").then(mostraKindle).catch(function (e) {
+      document.getElementById("kindle-home-pillola").textContent = "Stato del Kindle non disponibile";
+      document.getElementById("kindle-home-backup").disabled = true;
+      messaggioKindle(e.message, true);
+    });
+  }
+  function backupOra() {
+    var bottone = document.getElementById("kindle-home-backup");
+    var token = leggiToken() || window.prompt("Token del pannello (CARBONELLA_TOKEN):");
+    if (!token) return;
+    bottone.disabled = true;
+    fetch("/api/backup-ora", {
+      method: "POST", cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-Carbonella-Token": token },
+      body: "{}"
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (r.status === 403) salvaToken(null);
+        else salvaToken(token);
+        if (!r.ok) throw new Error((j && j.messaggio) || ("Errore " + r.status));
+        return j;
+      });
+    }).then(function () {
+      aggiornaKindle();
+    }).catch(function (e) {
+      messaggioKindle(e.message, true);
+      bottone.disabled = false;
+    });
+  }
+  function preparaKindle() {
+    var bottone = document.getElementById("kindle-home-backup");
+    if (bottone) bottone.addEventListener("click", backupOra);
+  }
+
   // ---- Router
   var ultima = 0;
   function pagina() {
@@ -345,6 +434,9 @@
     var ticket = ++ultima;
     var zona = document.getElementById("zona-drop");
     if (zona) zona.hidden = p !== "libreria";
+    var kh = document.getElementById("kindle-home");
+    if (kh) kh.hidden = p !== "libreria";
+    if (p === "libreria") aggiornaKindle();
     Array.prototype.forEach.call(document.querySelectorAll(".voce"), function (a) {
       if (a.getAttribute("data-pagina") === p) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
@@ -367,6 +459,7 @@
     });
   }
   preparaZonaDrop();
+  preparaKindle();
   window.addEventListener("hashchange", mostra);
   mostra();
 })();

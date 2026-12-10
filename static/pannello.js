@@ -98,6 +98,17 @@
     testa.appendChild(el("p", "tit", libro.titolo || "Senza titolo"));
     c.appendChild(testa);
     c.appendChild(el("div", "segnaposto"));
+    // Copertina dall'EPUB (GET /api/copertina): se manca resta il segnaposto con titolo e autore.
+    if (libro.id) {
+      var img = el("img", "immagine");
+      img.alt = "";
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.addEventListener("load", function () { c.classList.add("con-immagine"); });
+      img.addEventListener("error", function () { if (img.parentNode) img.parentNode.removeChild(img); });
+      img.src = "/api/copertina?asin=" + encodeURIComponent(libro.id);
+      c.appendChild(img);
+    }
     c.appendChild(el("p", "editore", libro.editore || " "));
     return c;
   }

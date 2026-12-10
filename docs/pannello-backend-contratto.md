@@ -31,7 +31,8 @@ Tutti i dati negli esempi sono **finti**.
 |---|---|---|
 | `CARBONELLA_DATI` | `<repo>/dati` | `libreria.tsv`, `letture.tsv`, `posizioni.tsv`, `storico.tsv`, `voti.tsv`, `consigli.tsv` |
 | `CARBONELLA_BACKUP` | `~/backup-kindle` | cartelle `carbonella-AAAAMMGG-HHMM/carbonella/dati/` (stesso formato) e `sistema-…` |
-| `CARBONELLA_LIBRI` | `~/Libri-Kindle` | cartella dei libri nuovi, solo elenco |
+| `CARBONELLA_LIBRI` | `~/Libri-Kindle` | cartella dei libri nuovi, solo elenco; per `GET /api/copertina` anche gli EPUB, aperti in sola lettura |
+| `CARBONELLA_CACHE_COPERTINE` | `~/Library/Caches/Carbonella/copertine` | cache delle copertine estratte (fuori dal repo) |
 
 Se un file in `dati/` manca, si usa lo stesso file dell'ultimo backup `carbonella-*` (il campo `fonte` lo dice).
 Se non c'è in nessuno dei due posti, la lista è vuota e compare un avviso in `avvisi`.
@@ -160,6 +161,16 @@ Solo l'**elenco dei nomi** dei file in `CARBONELLA_LIBRI` (non ricorsivo, niente
 
 Dimensione e data vengono da `stat()` sulla voce (non apre il file). Cartella assente: `cartella_presente: false`, `file: []`, avviso.
 
+### `GET /api/copertina?asin=<id>`
+
+Copertina di un libro della libreria, in `image/jpeg` o `image/png` (byte originali). `asin` è il campo `id`
+di `/api/libreria` (12 cifre esadecimali; altro: `400 parametro_non_valido`). Solo EPUB (MOBI, AZW3, PDF: passi successivi).
+
+- Il file si cerca sotto `CARBONELLA_LIBRI`: prima `percorso` senza `/mnt/us/documents/` (`Filosofia/x.epub`), poi il solo nome (`x.epub`); niente `..`, niente symlink fuori dalla cartella.
+- Dall'EPUB (aperto in sola lettura): `META-INF/container.xml` → file OPF → `<item properties="cover-image">` (EPUB 3) o `<meta name="cover" content="ID">` (EPUB 2).
+- Cache: `<sha256 del percorso>` (l'immagine) e `<sha256>.json` (dimensione, mtime dell'EPUB, tipo). Se l'EPUB cambia, si riscrive; non si cancella nulla.
+- Libro sconosciuto, file assente, EPUB senza copertina o rotto: `404 copertina_assente` (il pannello mostra il segnaposto con titolo e autore).
+
 ### `GET /api/kindle`
 
 Stato attuale del Kindle, per la home. `ping -c 1 -t 3 192.168.15.244` (come `strumenti/apri-pannello.sh`);
@@ -192,6 +203,7 @@ Corpo sempre JSON: `{"errore": "codice", "messaggio": "testo breve in italiano"}
 | metodo diverso da GET | 405 | `metodo_non_ammesso` |
 | `Host` non ammesso | 403 | `host_non_ammesso` |
 | parametro non valido (es. `anno=abc`) | 400 | `parametro_non_valido` |
+| copertina non disponibile | 404 | `copertina_assente` |
 
 Dati assenti o file TSV illeggibili **non** sono errori: risposta `200` con liste vuote e il motivo in `avvisi` (elenco di stringhe).
 

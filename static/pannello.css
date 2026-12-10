@@ -75,6 +75,9 @@ a { color: inherit; text-decoration: none; }
 .copertina .segnaposto { flex: none; }
 .copertina .segnaposto { height: 107px; background: var(--linea); }
 .copertina .editore { margin: 0; font-size: 8px; min-height: 10px; }
+.copertina { position: relative; }
+.copertina .immagine { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--superficie); opacity: 0; }
+.copertina.con-immagine .immagine { opacity: 1; }
 .info { display: flex; width: 100%; justify-content: space-between; gap: var(--sm); padding: var(--xs) 10px; font: 400 12px/normal var(--font); min-height: 24px; }
 .info span { white-space: nowrap; }
 .info .nome { overflow: hidden; text-overflow: ellipsis; }

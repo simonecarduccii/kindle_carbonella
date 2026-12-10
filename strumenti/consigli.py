@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Consigli sul prossimo libro, calcolati sul Mac (RAG a costo zero, nessuna rete).
 
-Legge i dati di Carbonella (cartella dati/ copiata dal Kindle) e gli EPUB della libreria, costruisce il
+Legge i dati di Brace (cartella dati/ copiata dal Kindle) e gli EPUB della libreria, costruisce il
 "vettore del lettore" dai libri letti pesati dal voto e dalle evidenziazioni, e cerca per somiglianza
 coseno SOLO tra i libri della libreria non ancora letti. Scrive dati/consigli.tsv (5 righe:
 titolo, autore, motivo); sul Kindle la voce Home "Consigli" lo mostra, senza calcolare nulla.

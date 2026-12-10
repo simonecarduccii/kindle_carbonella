@@ -110,21 +110,24 @@ void display_close(void)
     D.mem = NULL;
 }
 
+/* The E-ink theme: the framebuffer wants ink (0 = white), the canvas is logical ink. Every pixel goes
+ * through tema_rgb, so the screen shows paper #FAFAFA and ink #1A1A1A, never pure white or black. */
+static uint8_t screen_ink[256];
+
 static void copy_area(const Canvas *c, Rect a, int invert)
 {
+    if (!screen_ink[255])
+        for (int i = 0; i < 256; i++)
+            screen_ink[i] = (uint8_t)(255 - tema_rgb((uint8_t)i));
     for (int y = a.y; y < a.y + a.h; y++) {
         const uint8_t *src = c->px + (size_t)y * c->w;
         uint8_t *dst = D.visible + (size_t)y * D.stride;
         if (D.bpp == 8) {
-            if (!invert) {
-                memcpy(dst + a.x, src + a.x, a.w);
-            } else {
-                for (int x = a.x; x < a.x + a.w; x++)
-                    dst[x] = 255 - src[x];
-            }
+            for (int x = a.x; x < a.x + a.w; x++)
+                dst[x] = invert ? (uint8_t)(255 - screen_ink[src[x]]) : screen_ink[src[x]];
         } else { /* 4 bpp, two pixels per byte, left one in the high nibble */
             for (int x = a.x; x < a.x + a.w; x++) {
-                uint8_t v = (uint8_t)((invert ? 255 - src[x] : src[x]) >> 4);
+                uint8_t v = (uint8_t)((invert ? 255 - screen_ink[src[x]] : screen_ink[src[x]]) >> 4);
                 uint8_t *p = dst + x / 2;
                 *p = (x & 1) ? (uint8_t)((*p & 0xF0) | v) : (uint8_t)((*p & 0x0F) | (v << 4));
             }

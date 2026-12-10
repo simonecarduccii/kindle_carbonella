@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <extension>
   <information>
-    <name>Carbonella</name>
+    <name>Brace</name>
     <version>@VERSION@</version>
     <author>Simone Carducci</author>
     <id>carbonella</id>

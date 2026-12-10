@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Crea un piccolo EPUB di prova (testo di pubblico dominio: l'inizio di Pinocchio, Collodi 1883).
 
-Serve per provare Carbonella senza dover cercare un libro: capitoli, corsivi, grassetti,
+Serve per provare Brace senza dover cercare un libro: capitoli, corsivi, grassetti,
 un'interruzione di scena, indice EPUB 3 (nav) ed EPUB 2 (ncx).
 Uso: python3 strumenti/crea-epub-prova.py prova.epub
 """

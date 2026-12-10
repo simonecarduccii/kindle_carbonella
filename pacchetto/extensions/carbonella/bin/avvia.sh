@@ -1,7 +1,7 @@
 #!/bin/sh
-# Avvia Carbonella staccandola da KUAL.
+# Avvia Brace staccandola da KUAL.
 #
-# KUAL vive dentro l'interfaccia Amazon, che Carbonella ferma: se Carbonella restasse "figlia" di KUAL
+# KUAL vive dentro l'interfaccia Amazon, che Brace ferma: se Brace restasse "figlia" di KUAL
 # verrebbe chiusa insieme a lui. Per questo la lanciamo in una nuova sessione (setsid) o almeno
 # immune alla chiusura del terminale (nohup), e torniamo subito a KUAL.
 #

@@ -1,8 +1,18 @@
-# Novità di Carbonella
+# Novità di Brace (prima Carbonella)
 
 Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versioni MINORE aggiungono cose, le CORREZIONE sistemano.
 
 ## Non rilasciato
+
+**Brace, passo 1 (10 dicembre, non ancora installato)**
+- Il nome visibile è **Brace**: Home, menu (versione in fondo), standby senza libro, menu KUAL ("Apri Brace"),
+  impostazioni, README e docs. Repo, cartelle sul Kindle e simboli nel codice restano `carbonella`.
+- **Tema E-ink**: carta #FAFAFA, inchiostro #1A1A1A e 16 grigi in mezzo, come token in `carbonella.h`
+  (`TEMA_*`, `G_*`). Ogni pixel passa dal tema prima dello schermo: niente bianco o nero puri.
+- **Menu della Home** in tre sezioni con meno righe: Consigli · Voto, scrivania, finito, raccolta, archivio ·
+  (Ordina per) Impostazioni. "Crea nuova raccolta" resta dentro "Aggiungi alla raccolta", "Obiettivo
+  giornaliero" dentro Impostazioni > Lettura.
+- `make test` controlla anche il tema (`build/test-tema`) e il nome (`strumenti/prova/test-nome.sh`).
 
 **1.2.1 · correzioni dopo la prova sul Kindle (10 dicembre)**
 - La riga **Voto** mostra solo **cinque stelle disegnate** (mezze stelle comprese), cambiate con sinistra/destra:

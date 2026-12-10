@@ -188,18 +188,18 @@ static void check_addresses(void)
 static const char PAGE[] =
     "<!doctype html><html lang=\"it\"><head><meta charset=\"utf-8\">"
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    "<title>Carbonella</title><style>"
+    "<title>Brace</title><style>"
     "body{font:15px/1.45 -apple-system,system-ui,'IBM Plex Sans',sans-serif;margin:0 auto;padding:32px 24px;"
-    "max-width:440px;color:#000;background:#fff}"
+    "max-width:440px;color:#1a1a1a;background:#fafafa}"
     ".m{font-family:'IBM Plex Mono',ui-monospace,Menlo,monospace}.k{font-size:11px;letter-spacing:.04em}"
     "h1{font-size:26px;line-height:1.25;font-weight:500;margin:20px 0 14px}p{margin:0 0 22px;color:#222}"
     ".b{display:block;width:100%;box-sizing:border-box;text-align:center;padding:15px;border-radius:6px;"
-    "font-size:16px;font-weight:500;border:2px solid #000;background:#000;color:#fff;cursor:pointer}"
-    ".b.o{background:#fff;color:#000;margin-top:22px}input{display:none}"
-    "ul{list-style:none;padding:0;margin:6px 0 18px}li{padding:10px 0 8px;border-bottom:2px solid #000}"
+    "font-size:16px;font-weight:500;border:2px solid #1a1a1a;background:#1a1a1a;color:#fafafa;cursor:pointer}"
+    ".b.o{background:#fafafa;color:#1a1a1a;margin-top:22px}input{display:none}"
+    "ul{list-style:none;padding:0;margin:6px 0 18px}li{padding:10px 0 8px;border-bottom:2px solid #1a1a1a}"
     ".r{display:flex;justify-content:space-between;gap:12px}.n{font-weight:500;word-break:break-word}"
-    ".s{font-size:13px;white-space:nowrap}.bar{height:10px;border:2px solid #000;margin-top:6px}"
-    ".bar i{display:block;height:10px;width:0;background:#000}.e{font-size:14px;margin-top:8px}"
+    ".s{font-size:13px;white-space:nowrap}.bar{height:10px;border:2px solid #1a1a1a;margin-top:6px}"
+    ".bar i{display:block;height:10px;width:0;background:#1a1a1a}.e{font-size:14px;margin-top:8px}"
     "</style></head><body><div class=\"m k\">CARBONELLA</div>"
     "<h1>Manda libri al Kindle di @NOME@</h1>"
     "<div id=\"a\"><p>Scegli i libri sul telefono: arrivano sul Kindle e li trovi nella Home. "
@@ -234,7 +234,7 @@ static const char PAGE[] =
 
 static const char GONE[] =
     "<!doctype html><html lang=\"it\"><head><meta charset=\"utf-8\">"
-    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Carbonella</title></head>"
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Brace</title></head>"
     "<body style=\"font:17px/1.4 system-ui,sans-serif;padding:24px\"><h1>Indirizzo non valido</h1>"
     "<p>Apri \xe2\x80\x9cRicevi libri\xe2\x80\x9d sul Kindle e inquadra di nuovo il codice.</p></body></html>";
 
@@ -259,7 +259,7 @@ static void make_token(void)
 static void make_page(const char *device)
 {
     /* "Kindle di Simone" -> "Simone": the title already says "al Kindle di" */
-    const char *who = device && *device ? device : "Carbonella";
+    const char *who = device && *device ? device : "Brace";
     if (!strncasecmp(who, "Kindle di ", 10) && who[10])
         who += 10;
     size_t j = 0;
@@ -504,7 +504,7 @@ static void start_upload(Conn *c, const char *query, long long len, int expect_c
         return;
     }
     if (!has_ext(name, ".epub") && !has_ext(name, ".txt")) {
-        respond_json_error(c, 415, "Carbonella legge solo libri EPUB e TXT.");
+        respond_json_error(c, 415, "Brace legge solo libri EPUB e TXT.");
         push(RX_FAILED, "Arrivato un file che non è un EPUB o un TXT.", 0, 0);
         return;
     }

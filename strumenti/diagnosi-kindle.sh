@@ -1,5 +1,5 @@
 #!/bin/sh
-# Raccoglie via SSH tutto quello che serve per capire perché Carbonella non parte.
+# Raccoglie via SSH tutto quello che serve per capire perché Brace non parte.
 # Solo lettura: non cambia niente sul Kindle.
 #   sh strumenti/diagnosi-kindle.sh        (oppure: make diagnosi)
 # Il risultato finisce in build/diagnosi.txt: mandalo a Claude.

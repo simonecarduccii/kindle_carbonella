@@ -1,5 +1,5 @@
 #!/bin/bash
-# Carbonella - porta sul Kindle i libri di Apple Books (da usare sul Mac).
+# Brace - porta sul Kindle i libri di Apple Books (da usare sul Mac).
 #
 #   strumenti/libreria-apple-books.sh [CARTELLA]            prepara gli EPUB in CARTELLA
 #   strumenti/libreria-apple-books.sh [CARTELLA] --kindle   ...e li copia sul Kindle (ssh "kindle")
@@ -9,12 +9,12 @@
 # Apple Books tiene gli EPUB come cartelle ("Libro.epub/" con dentro mimetype, META-INF, OEBPS...),
 # che il Kindle non sa aprire: qui ognuna diventa di nuovo un file .epub vero (zip con "mimetype"
 # per primo e non compresso, come vuole lo standard). Il file si chiama "Nome Cognome - Titolo.epub",
-# così Carbonella mette l'autore nell'ordine giusto.
+# così Brace mette l'autore nell'ordine giusto.
 #
 # Non si possono portare:
 #   - i libri comprati su Apple Books (protetti da DRM FairPlay: META-INF/sinf.xml), che vengono solo
 #     elencati alla fine;
-#   - i PDF (Carbonella legge solo EPUB e TXT).
+#   - i PDF (Brace legge solo EPUB e TXT).
 # Un libro già presente in CARTELLA non viene rifatto. Sul Kindle si copia solo quello che manca.
 
 set -u

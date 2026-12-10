@@ -1,5 +1,5 @@
 /*
- * Carbonella - shared declarations.
+ * Brace (internal name: carbonella) - shared declarations.
  *
  * The program is split in small modules:
  *   util.c     config files, UTF-8, logging, clock
@@ -58,17 +58,36 @@ int settings_save(const Settings *s, const char *path, const char *header);
 
 /* ---------------------------------------------------------------- canvas */
 
-/* Values are "ink": 0 = paper (white), 255 = full black.
- * This is also exactly the Kindle 4 framebuffer format (eink_fb, 8 bpp). */
-/* The grey scale of the Figma design ("E-ink" styles), as ink. Paper is Carta #EEE, never pure white. */
-#define G_CARTA 0      /* paper: pure white (Simone, v0.3: maximum contrast) */
-#define G_LEGGERO 51   /* #CCC */
-#define G_VELO 68      /* #BBB */
-#define G_FUMO 85      /* #AAA */
-#define G_SMOG 102     /* #999 */
-#define G_CENERE 153   /* #666 */
-#define G_GRAFITE 221  /* #222 */
-#define G_NERO 255     /* #000 */
+/* Values are "ink": 0 = paper, 255 = full ink. The canvas works in this logical scale; the
+ * E-ink theme of Brace maps it to the screen only at the end (tema_rgb), so nothing ever reaches the
+ * display as pure white or pure black.
+ *
+ * E-ink theme (Brace, Dec 2026): paper #FAFAFA, ink #1A1A1A, and a scale of 16 greys between them.
+ * Grey i (0..15) is TEMA_TONO(i) = #FAFAFA - i * (#FAFAFA - #1A1A1A) / 15; logical ink i * 17 is
+ * exactly grey i. Every colour of the interface is one of the tokens below. */
+#define TEMA_CARTA_RGB 0xFAFAFAu      /* paper */
+#define TEMA_INCHIOSTRO_RGB 0x1A1A1Au /* ink */
+#define TEMA_CARTA 0xFA               /* grey level of the paper */
+#define TEMA_INCHIOSTRO 0x1A          /* grey level of the ink */
+#define TEMA_GRIGI 16                 /* greys in the scale, paper and ink included */
+#define TEMA_TONO(i) ((uint8_t)(TEMA_CARTA - ((i) * (TEMA_CARTA - TEMA_INCHIOSTRO) + 7) / 15))
+#define TEMA_INK(i) ((uint8_t)((i) * 17)) /* logical ink of grey i */
+
+/* Grey level (0x1A..0xFA) shown on screen for a logical ink value. */
+static inline uint8_t tema_rgb(uint8_t ink)
+{
+    return (uint8_t)(TEMA_CARTA - ((int)ink * (TEMA_CARTA - TEMA_INCHIOSTRO) + 127) / 255);
+}
+
+/* Logical tokens, as greys of the scale (Figma "E-ink" styles: the names stay). */
+#define G_CARTA TEMA_INK(0)     /* paper, #FAFAFA */
+#define G_LEGGERO TEMA_INK(3)   /* grey 3 */
+#define G_VELO TEMA_INK(4)      /* grey 4 */
+#define G_FUMO TEMA_INK(5)      /* grey 5 */
+#define G_SMOG TEMA_INK(6)      /* grey 6 */
+#define G_CENERE TEMA_INK(9)    /* grey 9 */
+#define G_GRAFITE TEMA_INK(13)  /* grey 13 */
+#define G_NERO TEMA_INK(15)     /* ink, #1A1A1A */
 
 #define INK_PAPER G_CARTA
 #define INK_BLACK G_NERO

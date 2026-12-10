@@ -1,8 +1,11 @@
-# Carbonella
+# Brace
 
-> *Kindle* vuol dire "accendere un fuoco". La carbonella è quello che lo tiene acceso.
+> *Kindle* vuol dire "accendere un fuoco". La brace è quello che lo tiene acceso.
 
-Carbonella è un sistema di lettura minimale e nativo per il **Kindle 4** (2011, senza touch, firmware 4.1.4).
+Prima il progetto si chiamava carbonella: il repo, le cartelle sul Kindle (`/mnt/us/carbonella`) e i simboli
+nel codice restano `carbonella`, tutto quello che si vede si chiama Brace.
+
+Brace è un sistema di lettura minimale e nativo per il **Kindle 4** (2011, senza touch, firmware 4.1.4).
 L'obiettivo è sostituire l'interfaccia di Amazon con un lettore essenziale, scritto in C, che disegna
 direttamente sul framebuffer e-ink e si controlla con il pad a 5 direzioni e i tasti laterali.
 
@@ -36,7 +39,7 @@ make            # compila build/carbonella per il Kindle 4
 make prova      # simulatore sul computer: schermate PNG in build/schermate/
 make dist       # crea dist/carbonella-vX.Y.Z.zip
 make installa   # copia il pacchetto sul Kindle via SSH
-make avvia      # avvia Carbonella sul Kindle (come da KUAL)
+make avvia      # avvia Brace sul Kindle (come da KUAL)
 make log        # registro dell'ultima esecuzione
 ```
 
@@ -56,7 +59,7 @@ Le novità di ogni versione sono in [CHANGELOG.md](CHANGELOG.md).
 - [x] Dopo la 1.2.0 (non rilasciato): storico dei libri letti, scrivania di 5 libri, Libreria completa
       (Kindle e cartacei), Libri letti per anno e mese, **voto a stelle con mezzi punti** (menu del libro e Home),
       **Consigli** sul prossimo libro calcolati sul Mac (`strumenti/consigli.py`)
-- [ ] Prova sul Kindle vero di tutto questo: i test di Carbonella sono col simulatore (che su Mac non compila:
+- [ ] Prova sul Kindle vero di tutto questo: i test di Brace sono col simulatore (che su Mac non compila:
       serve Linux) e con `make`; la lista è in [docs/prova-kindle.md](docs/prova-kindle.md)
 - [ ] Immagini negli EPUB, note a piè di pagina
 - [ ] PDF (MuPDF)
@@ -73,7 +76,7 @@ kindle_carbonella/
 ├── pacchetto/         # cosa finisce sul Kindle: script di avvio, font, impostazioni, menu KUAL
 ├── diario/            # diario di sviluppo: un file per attività, con data
 ├── docs/
-│   ├── installazione.md  # installare Carbonella (anche per gli amici)
+│   ├── installazione.md  # installare Brace (anche per gli amici)
 │   ├── prova-kindle.md   # lista di prova sul Kindle vero (stelle, scrivania, Consigli)
 │   └── jailbreak.md      # guida al jailbreak del K4 (FW 4.1.4)
 ├── esperimenti/

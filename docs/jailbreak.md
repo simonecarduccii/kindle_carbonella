@@ -2,7 +2,7 @@
 
 Guida passo passo per sbloccare un **Kindle 4 senza touch** (2011/2012, tasti + pad a 5 direzioni)
 con firmware **4.1.4**, installare **KUAL** e attivare **USBNetwork** per entrare via SSH.
-È il primo passo della roadmap di Carbonella: senza accesso root non possiamo avviare il nostro lettore.
+È il primo passo della roadmap di Brace: senza accesso root non possiamo avviare il nostro lettore.
 
 > Verificata sulle fonti a novembre 2026. Il firmware 4.1.4 è l'ultimo uscito per il K4 e il
 > jailbreak "diagnostico" funziona ancora: **non serve nessun downgrade, né il cavo seriale**.
@@ -122,7 +122,7 @@ Il jailbreak è fatto per poter essere rieseguito senza danni.
 
 ## 5. KUAL (il "lanciatore" di estensioni)
 
-KUAL è un'app che appare come un libro e apre un menu di strumenti (USBNetwork, KOReader e, un giorno, Carbonella).
+KUAL è un'app che appare come un libro e apre un menu di strumenti (USBNetwork, KOReader e, un giorno, Brace).
 
 1. Collega il Kindle e copia `KUAL-KDK-1.0.azw2` nella cartella **`documents/`**.
    - Usa **solo** la versione `KDK-1.0`. La `KDK-2.0` e i file `Update_KUALBooklet_*.bin` sono per i
@@ -145,10 +145,10 @@ per installare pacchetti in futuro.
 
 ---
 
-## 6. USBNetwork: SSH sul Kindle (necessario per Carbonella)
+## 6. USBNetwork: SSH sul Kindle (necessario per Brace)
 
 USBNetwork trasforma il cavo USB in una scheda di rete: il computer vede il Kindle come
-`192.168.15.244` e ci si collega in SSH come `root`. È così che copieremo e lanceremo Carbonella.
+`192.168.15.244` e ci si collega in SSH come `root`. È così che copieremo e lanceremo Brace.
 
 ### Installazione
 
@@ -216,7 +216,7 @@ lipc-set-prop -- com.lab126.powerd preventScreenSaver 1   # niente salvaschermo 
 ## 7. Dopo il jailbreak: backup vero e blocco aggiornamenti
 
 **Backup del sistema (da fare subito, una volta).** Ora che hai il root, salva un'immagine delle
-partizioni: è il tuo paracadute se un giorno Carbonella rompesse qualcosa. Dal computer, con USBNetwork attivo:
+partizioni: è il tuo paracadute se un giorno Brace rompesse qualcosa. Dal computer, con USBNetwork attivo:
 
 ```sh
 sh strumenti/backup-k4.sh

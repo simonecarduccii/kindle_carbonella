@@ -309,7 +309,8 @@ void canvas_rectf(Canvas *c, float x, float y, float w, float h, uint8_t ink)
     }
 }
 
-/* Saves as a normal grayscale image (PGM): paper becomes white. Used by the simulator. */
+/* Saves as a normal grayscale image (PGM) through the E-ink theme: paper #FAFAFA, ink #1A1A1A, as on
+ * the screen. Used by the simulator. */
 int canvas_save_pgm(const Canvas *c, const char *path)
 {
     FILE *f = fopen(path, "wb");
@@ -317,6 +318,6 @@ int canvas_save_pgm(const Canvas *c, const char *path)
         return -1;
     fprintf(f, "P5\n%d %d\n255\n", c->w, c->h);
     for (size_t i = 0; i < (size_t)c->w * c->h; i++)
-        fputc(255 - c->px[i], f);
+        fputc(tema_rgb(c->px[i]), f);
     return fclose(f);
 }

@@ -330,7 +330,7 @@ static void standby(App *a)
     if (e)
         cover_draw(&a->cv, 0, 0, a->W, a->H, e->title, e->author, e->publisher, 0);
     else
-        cover_draw(&a->cv, 0, 0, a->W, a->H, "Carbonella", a->name, "", 0);
+        cover_draw(&a->cv, 0, 0, a->W, a->H, "Brace", a->name, "", 0);
     full(a, REFRESH_FULL);
     log_msg("standby");
     for (;;) {
@@ -392,7 +392,7 @@ static Key light_standby(App *a)
     if (e)
         cover_draw(&a->cv, 0, 0, a->W, a->H, e->title, e->author, e->publisher, 0);
     else
-        cover_draw(&a->cv, 0, 0, a->W, a->H, "Carbonella", a->name, "", 0);
+        cover_draw(&a->cv, 0, 0, a->W, a->H, "Brace", a->name, "", 0);
     full(a, REFRESH_FULL);
     log_msg("light standby");
     Key k = input_wait(LIGHT_STANDBY_MS, NULL);
@@ -503,6 +503,10 @@ typedef struct {
     MenuIcon icon;
 } Row;
 
+/* Sections of the next panel_run: bit i = a new section starts with row i (a thin line and a little
+ * space above it). panel_run reads it once and clears it. */
+static unsigned panel_sections;
+
 /* A Voto row shows only five stars, changed with left/right, no "‹ ›" around them (Simone, 10 Dec): its
  * value is STARS_MARK followed by the rating in half stars + 1. */
 #define STARS_MARK '\x01'
@@ -524,19 +528,30 @@ static void stars_draw(Canvas *c, float x, float y, int rating2, uint8_t ink);
 static int panel_run(App *a, Row *rows, int n, int *selp, const char *footer_l, const char *footer_c,
                      const char *footer_r, double frac, unsigned steppers, Key *key)
 {
-    int h = 1 + 16 + n * 56 + 16 + 48;
+#define SECTION_GAP 17 /* space between two sections of a panel, the line in the middle */
+    unsigned sections = panel_sections & ~1u;
+    panel_sections = 0;
+    int gaps = 0;
+    for (int i = 1; i < n; i++)
+        gaps += (sections >> i) & 1;
+    int h = 1 + 16 + n * 56 + gaps * SECTION_GAP + 16 + 48;
     int y0 = a->H - h;
     int sel = *selp;
     for (;;) {
         *selp = sel;
         canvas_fill(&a->cv, 0, y0, a->W, h, G_CARTA);
         canvas_fill(&a->cv, 0, y0, a->W, 1, G_CENERE);
+        int ry = y0 + 17 - 56;
         for (int i = 0; i < n; i++) {
             char val[64];
             const char *v = rows[i].value;
             int step = (steppers >> i) & 1;
+            ry += 56;
+            if ((sections >> i) & 1) {
+                canvas_fill(&a->cv, 32, ry + SECTION_GAP / 2, a->W - 64, 1, G_FUMO);
+                ry += SECTION_GAP;
+            }
             if (rows[i].value[0] == STARS_MARK) { /* only the five stars, changed with left/right */
-                int ry = y0 + 17 + i * 56;
                 ui_menu_row(&a->cv, 16, ry, a->W - 32, rows[i].label, "", ICON_NONE, i == sel);
                 stars_draw(&a->cv, a->W - 16 - 20 - 116, ry + 18, rows[i].value[1] - 1, i == sel ? G_LEGGERO : G_GRAFITE);
                 continue;
@@ -545,8 +560,7 @@ static int panel_run(App *a, Row *rows, int n, int *selp, const char *footer_l, 
                 snprintf(val, sizeof val, "\xE2\x80\xB9  %s  \xE2\x80\xBA", rows[i].value);
                 v = val;
             }
-            ui_menu_row(&a->cv, 16, y0 + 17 + i * 56, a->W - 32, rows[i].label, v, step ? ICON_NONE : rows[i].icon,
-                        i == sel);
+            ui_menu_row(&a->cv, 16, ry, a->W - 32, rows[i].label, v, step ? ICON_NONE : rows[i].icon, i == sel);
         }
         if (footer_l || footer_r)
             ui_progress(&a->cv, 48, a->W - 96, a->H - 8, footer_l, NULL, footer_r, frac, G_SMOG);
@@ -1922,7 +1936,7 @@ static void goals_row(App *a, int i, int focus)
 /* "06 · Obiettivi" as redrawn by Simone on 17 and 18 nov (Figma 102:2118): today with this week's total and a
  * thin bar, the month as numbered cells, series and record, this year's books as numbered boxes, and
  * the two goals to set. Texts, positions and greys from the frame. */
-#define INK_333 204 /* #333 captions */
+#define INK_333 TEMA_INK(12) /* #333 captions */
 static int centered_x(Face f, int size, int x, int w, const char *s)
 {
     return x + (w - font_text_width(f, size, s)) / 2;
@@ -2385,7 +2399,7 @@ static void goto_page(App *a, int p)
 /* "Pagine del cartaceo": the pages of the paper edition, shown on the Home, written by hand (Simone,
  * 17 nov). Same keys as "Vai a pagina…"; 0 = not known (the value of the table or of the EPUB comes
  * back at the next reading of the library). */
-#define INK_555 170 /* #555 hints */
+#define INK_555 TEMA_INK(10) /* #555 hints */
 static int print_pages_run(App *a)
 {
     LibEntry *e = a->entry;
@@ -4011,17 +4025,22 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
     /* ids of the rows, in the order of the Figma panels "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6)
      * and, since 2 Dec, "Libreria" 152:3524 and the Home with "Togli dalla scrivania" */
     enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_ADVICE, R_GOAL, R_SORT, R_SETTINGS };
-    /* Consigli first (Simone, 10 Dec: "non compare"): the first row, seen as soon as the menu opens */
+    /* Brace, passo 1 (Simone, 10 Dec): three sections, fewer rows.
+     *   Consigli                                   (its own section, first: seen as soon as the menu opens)
+     *   Voto, scrivania, finito, raccolta, archivio (the book with the focus)
+     *   [Ordina per,] Impostazioni
+     * "Crea nuova raccolta" is the first choice inside "Aggiungi alla raccolta", "Obiettivo giornaliero"
+     * is in Impostazioni > Lettura: both left the Home menu. */
     static const int ORDER[3][10] = {
-        { R_ADVICE, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, -1 },
-        { R_ADVICE, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SETTINGS, -1 },
-        { R_ADVICE, R_PUT, R_NEWCOLL, R_ADDCOLL, R_FINISHED, R_ARCHIVE, R_RATING, R_SETTINGS, -1, -1 },
+        { R_ADVICE, R_RATING, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SORT, R_SETTINGS, -1 },
+        { R_ADVICE, R_RATING, R_UNDESK, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
+        { R_ADVICE, R_RATING, R_PUT, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
     };
     int ids[10], n = 0;
     for (int i = 0; i < 10 && ORDER[mode][i] >= 0; i++)
         ids[n++] = ORDER[mode][i];
     Row rows[10];
-    unsigned steppers = 0;
+    unsigned steppers = 0, sections = 0;
     int is_sort = -1, is_goal = -1, is_rating = -1;
     for (int i = 0; i < n; i++) {
         switch (ids[i]) {
@@ -4049,11 +4068,14 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
             is_sort = i;
             steppers |= 1u << i;
             break;
-        default: rows[i] = (Row){ "Tutte le impostazioni", "", ICON_ARROW }; break;
+        default: rows[i] = (Row){ "Impostazioni", "", ICON_ARROW }; break;
         }
+        /* a new section after Consigli, and before the general rows */
+        if (i > 0 && (ids[i - 1] == R_ADVICE || ids[i] == R_SORT || (ids[i] == R_SETTINGS && ids[i - 1] != R_SORT)))
+            sections |= 1u << i;
     }
     char ver[200];
-    snprintf(ver, sizeof ver, "Carbonella %s", CARBONELLA_VERSION);
+    snprintf(ver, sizeof ver, "Brace %s", CARBONELLA_VERSION);
     int sel = 0, changed = 0;
     for (;;) {
         for (int i = 0; i < n; i++)
@@ -4079,6 +4101,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
         if (is_goal >= 0)
             snprintf(rows[is_goal].value, sizeof rows[is_goal].value, "%d m", a->goal_min);
         Key k = K_NONE;
+        panel_sections = sections;
         int r = panel_run(a, rows, n, &sel, NULL, ver, NULL, 0, steppers, &k);
         int dir = k == K_LEFT ? -1 : 1;
         int rid = r >= 0 && r < n ? ids[r] : r;
@@ -5840,8 +5863,8 @@ static void on_signal(int sig)
 static void usage(void)
 {
     fprintf(stderr,
-            "carbonella %s\n"
-            "  --base DIR     cartella di Carbonella (default /mnt/us/carbonella)\n"
+            "brace %s\n"
+            "  --base DIR     cartella di Brace (default /mnt/us/carbonella)\n"
             "  --libri DIR    cartella dei libri (default dal file carbonella.conf)\n"
             "  --tasti        prova dei tasti\n"
             "  --ultimo       riapre subito l'ultimo libro letto\n"
@@ -5877,7 +5900,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--tavola") && i + 1 < argc)
             board = argv[++i];
         else if (!strcmp(argv[i], "--versione")) {
-            printf("carbonella %s\n", CARBONELLA_VERSION);
+            printf("brace %s\n", CARBONELLA_VERSION);
             return 0;
         } else if (!strcmp(argv[i], "--ultimo"))
             ultimo = 1;
@@ -5898,7 +5921,7 @@ int main(int argc, char **argv)
     sigaction(SIGUSR1, &sa, NULL);
     sigaction(SIGUSR2, &sa, NULL);
 
-    log_msg("Carbonella %s", CARBONELLA_VERSION);
+    log_msg("Brace %s", CARBONELLA_VERSION);
     char path[1024];
     snprintf(path, sizeof path, "%s/carbonella.conf", a->base);
     settings_load(&a->cfg, path);
@@ -5907,7 +5930,7 @@ int main(int argc, char **argv)
     snprintf(a->prefs_path, sizeof a->prefs_path, "%s/preferenze.conf", a->data);
     settings_load(&a->cfg, a->prefs_path);
     snprintf(a->books, sizeof a->books, "%s", books ? books : settings_get(&a->cfg, "libri", "/mnt/us/documents"));
-    snprintf(a->name, sizeof a->name, "%s", settings_get(&a->cfg, "nome", "Carbonella"));
+    snprintf(a->name, sizeof a->name, "%s", settings_get(&a->cfg, "nome", "Brace"));
     a->flash_every = settings_int(&a->cfg, "lampeggio_ogni", 6);
     if (a->flash_every < 1)
         a->flash_every = 1;

@@ -3,11 +3,11 @@
 Cosa non è stato visto su uno schermo vero: il codice compila (`make`, ARM, senza warning); i menu di voto e
 Consigli sono stati visti nel simulatore compilato sul Mac. Spunta ogni riga; se qualcosa non va, `make log` mostra il registro.
 
-Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Carbonella da KUAL.
+Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Brace da KUAL.
 
 ## Prima di tutto: è il build giusto?
-- [ ] Apri il menu della Home: in fondo deve esserci **Carbonella 1.2.1**. Se dice 1.2.0 sul Kindle c'è ancora il
-  build vecchio: rifai `make installa` (o `make dist` + `sh strumenti/installa-usb.sh`) e riavvia Carbonella da KUAL.
+- [ ] Apri il menu della Home: in fondo deve esserci **Brace 1.2.1**. Se dice 1.2.0 sul Kindle c'è ancora il
+  build vecchio: rifai `make installa` (o `make dist` + `sh strumenti/installa-usb.sh`) e riavvia Brace da KUAL.
 
 ## Voto a stelle (1.2.1: solo cinque stelle)
 - [ ] Apri un libro, menu di lettura: la riga **Voto** mostra **cinque stelle disegnate** a destra, senza "‹ ›" e senza testo.
@@ -29,7 +29,7 @@ Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Carbonella d
 
 ## Consigli
 - [ ] Sul Mac: `make dati-scarica`, `make consigli`, `make consigli-invia` (o USB: `sh strumenti/installa-usb.sh`).
-- [ ] Menu della Home: **Consigli** è la **prima riga** (sopra "Crea nuova raccolta"), su ogni Home (scrivania, Libreria, Libri letti). Centro: 5 libri con titolo, autore e motivo sotto; il motivo sta in due righe.
+- [ ] Menu della Home: **Consigli** è la **prima riga**, in una sezione sua (una riga sottile la separa da Voto, scrivania, finito, raccolta, archivio; Impostazioni in fondo), su ogni Home (scrivania, Libreria, Libri letti). Centro: 5 libri con titolo, autore e motivo sotto; il motivo sta in due righe.
 - [ ] Su/giù cambia riga; centro su un libro che è sul Kindle lo apre; su uno che non c'è dice "Non è sul Kindle".
 - [ ] Senza il file (`dati/consigli.tsv` tolto dal Kindle): "Nessun consiglio" e l'invito a lanciare `strumenti/consigli.py`.
 - [ ] Il Kindle non accende il Wi-Fi e non scalda per i Consigli.

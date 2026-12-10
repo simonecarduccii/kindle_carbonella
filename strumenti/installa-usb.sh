@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installa (o aggiorna) Carbonella su un Kindle collegato via USB, dal Mac o da Linux.
+# Installa (o aggiorna) Brace su un Kindle collegato via USB, dal Mac o da Linux.
 # Non serve SSH: va bene anche per i Kindle degli amici.
 #
 #   sh strumenti/installa-usb.sh dist/carbonella-v0.1.0.zip
@@ -49,7 +49,7 @@ if [ -d "$KINDLE/carbonella" ]; then
     done
 fi
 sync
-echo "Fatto. Ora espelli il Kindle, scollega il cavo e apri KUAL → Carbonella → Apri Carbonella."
+echo "Fatto. Ora espelli il Kindle, scollega il cavo e apri KUAL → Brace → Apri Brace."
 
 case "$(uname)" in
 Darwin) diskutil eject "$KINDLE" >/dev/null 2>&1 && echo "Kindle espulso." || true ;;

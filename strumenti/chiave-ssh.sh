@@ -62,6 +62,6 @@ echo "4/4  Provo il collegamento senza password"
 if ssh -o BatchMode=yes -o ControlMaster=no -o ControlPath=none "root@$KINDLE_IP" "echo '     OK: entrato con la chiave'"; then
     echo "Fatto. Da ora puoi scrivere anche solo:  ssh kindle"
 else
-    echo "La chiave non è stata accettata. Incolla questo output nel thread di Carbonella."
+    echo "La chiave non è stata accettata. Incolla questo output nel thread di Brace."
     exit 1
 fi

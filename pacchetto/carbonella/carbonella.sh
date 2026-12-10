@@ -1,10 +1,10 @@
 #!/bin/sh
-# Carbonella - avvio sul Kindle 4.
+# Brace - avvio sul Kindle 4.
 #
 # 1. ferma l'interfaccia Amazon (il "framework"), altrimenti disegnerebbe sopra di noi;
-# 2. impedisce lo screensaver automatico mentre leggiamo (Carbonella ha un suo timer di inattività);
+# 2. impedisce lo screensaver automatico mentre leggiamo (Brace ha un suo timer di inattività);
 # 3. avvia il lettore e gli inoltra gli eventi di standby del Kindle (tasto di accensione):
-#    SIGUSR1 = va in standby (Carbonella mostra la copertina del libro), SIGUSR2 = si risveglia;
+#    SIGUSR1 = va in standby (Brace mostra la copertina del libro), SIGUSR2 = si risveglia;
 # 4. quando il lettore finisce, in QUALSIASI modo (uscita normale, errore, crash),
 #    rimette tutto come prima e fa ripartire l'interfaccia Amazon.
 #

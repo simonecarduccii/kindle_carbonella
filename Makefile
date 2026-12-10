@@ -1,4 +1,4 @@
-# Carbonella - build
+# Brace - build
 #
 #   make            compila build/carbonella per il Kindle 4 (ARM, statico)
 #   make sim        compila build/carbonella-sim per il computer (simulatore, salva le schermate)
@@ -8,10 +8,10 @@
 #   make consigli   calcola dati/consigli.tsv sul Mac (strumenti/consigli.py, nessuna rete)
 #   make dati-scarica  porta sul Mac i dati del Kindle (voti.tsv, letture, evidenziazioni, libreria) in dati/
 #   make consigli-invia copia dati/consigli.tsv sul Kindle (carbonella/dati)
-#   make avvia      avvia Carbonella sul Kindle via SSH (come dal menu KUAL)
+#   make avvia      avvia Brace sul Kindle via SSH (come dal menu KUAL)
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
-#   make test       test host del voto (build/test-voti)
+#   make test       test host: voto (build/test-voti), tema E-ink (build/test-tema), nome Brace
 #   make clean
 #
 # Serve Zig come cross-compilatore (su Mac: brew install zig).
@@ -50,8 +50,15 @@ build/test-voti: strumenti/prova/test-voti.c src/library.c src/util.c src/epub.c
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-voti.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
 
-test: build/test-voti
+# Test host del tema E-ink (carta #FAFAFA, inchiostro #1A1A1A, 16 grigi, niente bianco o nero puri).
+build/test-tema: strumenti/prova/test-tema.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(WARN) -Isrc -o $@ strumenti/prova/test-tema.c
+
+test: build/test-voti build/test-tema
 	./build/test-voti
+	./build/test-tema
+	sh strumenti/prova/test-nome.sh
 
 # A quick tour with the books of the Figma Home: grid, Home menu (new collection with the on-screen
 # keyboard, add a book to a collection, save as finished, settings), a book: bookmark, go to page,
@@ -86,7 +93,7 @@ dist: build/carbonella
 installa: dist
 	ssh $(SSH_OPTS) $(KINDLE) "mkdir -p /mnt/us/carbonella /mnt/us/extensions"
 	scp -O $(SSH_OPTS) dist/carbonella-v$(VERSION).zip $(KINDLE):/tmp/carbonella.zip
-	ssh $(SSH_OPTS) $(KINDLE) "cd /mnt/us && unzip -o -q /tmp/carbonella.zip && rm /tmp/carbonella.zip && chmod +x carbonella/bin/carbonella carbonella/*.sh extensions/carbonella/bin/*.sh && echo 'Carbonella $(VERSION) installata'"
+	ssh $(SSH_OPTS) $(KINDLE) "cd /mnt/us && unzip -o -q /tmp/carbonella.zip && rm /tmp/carbonella.zip && chmod +x carbonella/bin/carbonella carbonella/*.sh extensions/carbonella/bin/*.sh && echo 'Brace $(VERSION) installata'"
 
 # Consigli sul prossimo libro: tutto sul Mac. Prima dati-scarica (porta i voti e le letture), poi consigli,
 # poi consigli-invia. La cartella libri/ (gli EPUB della libreria) è facoltativa: ripiega su dati/libreria.tsv.

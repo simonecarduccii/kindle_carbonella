@@ -8,6 +8,8 @@ per estrarne la copertina in una cache fuori dal repo: vedi strumenti/copertine.
 Le rotte di sempre non contattano il Kindle; solo GET /api/kindle
 (ping e df via SSH) e POST /api/backup-ora (tar via SSH) lo leggono, mai in scrittura:
 vedi strumenti/kindle.py.
+Le rotte /api/kindle/* (motore: libreria, scrivania, raccolte, sync) sono in
+strumenti/motore_kindle.py; contratto in docs/motore-kindle.md.
 """
 import hashlib
 import hmac
@@ -23,6 +25,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from strumenti import copertine, kindle
+from strumenti.motore_kindle import ErroreMotore, KindleSSH, Motore
 
 VERSIONE = "0.1"
 HOST = "127.0.0.1"
@@ -352,9 +355,14 @@ def file_statico(cfg, percorso_url):
     return p if p.is_file() else None
 
 
+ROTTE_MOTORE_POST = ("/api/kindle/sync", "/api/kindle/scrivania", "/api/kindle/raccolte")
+ID_SYNC = re.compile(r"/api/kindle/sync/([0-9a-f]{12})")
+
+
 class Handler(BaseHTTPRequestHandler):
     cfg = None
     backup_ora = None
+    motore = None
     server_version = "CarbonellaPannello/" + VERSIONE
 
     def _json(self, stato, corpo):
@@ -408,6 +416,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._non_ammesso()
             if url.path == "/api/kindle":
                 return self._json(200, risposta_kindle(self.cfg, self.backup_ora))
+            if url.path in ROTTE_MOTORE_POST:
+                return self._non_ammesso()
+            if url.path == "/api/kindle/stato":
+                return self._json(200, self.motore.stato())
+            if url.path == "/api/kindle/libri":
+                return self._json(200, self.motore.libri())
+            if url.path.startswith("/api/kindle/sync/"):
+                m = ID_SYNC.fullmatch(url.path)
+                s = self.motore.stato_sync(m.group(1)) if m else None
+                if s is None:
+                    return self._errore(404, "sync_sconosciuto", "Sync sconosciuto.")
+                return self._json(200, s)
             if url.path == "/api/stato":
                 return self._json(200, risposta_stato(self.cfg))
             if url.path == "/api/libreria":
@@ -443,7 +463,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host", "") not in (f"127.0.0.1:{porta}", f"localhost:{porta}"):
             return self._errore(403, "host_non_ammesso", "Indirizzo non ammesso.")
         percorso_api = urlsplit(self.path).path
-        if percorso_api not in ("/api/stelle", "/api/raccolte", "/api/in-evidenza", "/api/backup-ora"):
+        if percorso_api not in ("/api/stelle", "/api/raccolte", "/api/in-evidenza", "/api/backup-ora",
+                                *ROTTE_MOTORE_POST):
             return self._non_ammesso()
         if os.environ.get("CARBONELLA_SCRITTURE") != "1":
             return self._non_ammesso()
@@ -452,6 +473,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._errore(403, "token_non_valido", "Token non valido.")
         if percorso_api == "/api/backup-ora":
             return self._backup_ora()
+        if percorso_api in ROTTE_MOTORE_POST:
+            return self._motore_post(percorso_api)
         try:
             lunghezza = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(lunghezza))
@@ -497,6 +520,28 @@ class Handler(BaseHTTPRequestHandler):
         scrivi_tsv_atomico(percorso, righe)
         self._json(200, {"ok": True})
 
+    def _motore_post(self, percorso_api):
+        try:
+            if percorso_api == "/api/kindle/sync":
+                return self._json(202, {"id": self.motore.avvia_sync()})
+            try:
+                lunghezza = int(self.headers.get("Content-Length", "0"))
+                if not 0 < lunghezza <= 64 * 1024:
+                    raise ValueError
+                corpo = json.loads(self.rfile.read(lunghezza))
+                if not isinstance(corpo, dict):
+                    raise ValueError
+            except (ValueError, TypeError, json.JSONDecodeError):
+                return self._errore(400, "corpo_non_valido", "Corpo JSON non valido.")
+            if percorso_api == "/api/kindle/scrivania":
+                return self._json(200, self.motore.imposta_scrivania(corpo.get("ids")))
+            return self._json(200, self.motore.raccolte(corpo))
+        except ErroreMotore as exc:
+            return self._errore(exc.stato, exc.codice, exc.messaggio)
+        except Exception as exc:
+            sys.stderr.write(f"motore: {exc.__class__.__name__}\n")
+            return self._errore(500, "errore_interno", "Errore interno.")
+
     def _backup_ora(self):
         """Copia /mnt/us/carbonella del Kindle sul Mac. Risponde 202 e lavora in un thread."""
         if not kindle.kindle_collegato():
@@ -518,8 +563,9 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))
 
 
-def crea_server(cfg, porta=PORT):
-    h = type("H", (Handler,), {"cfg": cfg, "backup_ora": kindle.BackupOra()})
+def crea_server(cfg, porta=PORT, device=None):
+    motore = Motore(cfg, device if device is not None else KindleSSH())
+    h = type("H", (Handler,), {"cfg": cfg, "backup_ora": kindle.BackupOra(), "motore": motore})
     return ThreadingHTTPServer((HOST, porta), h)
 
 

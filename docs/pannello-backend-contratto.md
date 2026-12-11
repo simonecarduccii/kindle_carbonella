@@ -1,4 +1,4 @@
-# Pannello Carbonella: contratto dati del backend (tappa 1)
+# Pannello Brace: contratto dati del backend (tappa 1)
 
 Stato: **approvato e implementato** in `server.py` (porta, raccolte, letti, fallback backup e cartella libri assente confermati).
 Tutti i dati negli esempi sono **finti**.

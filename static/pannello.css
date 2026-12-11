@@ -1,0 +1,159 @@
+/* Pannello Carbonella (Mac). Token dal Figma di Giulia; grigi del tema E-ink, mai bianco/nero puro. */
+:root {
+  --sfondo: #fafafa;
+  --superficie: #f0f0f0;
+  --testo: #1a1a1a;
+  --testo-tenue: #666666;
+  --linea: #d4d4d4;
+  --faldone: #1a1a1a;
+  --faldone-bordo: #1a1a1a;
+  --accento: #0066cc;
+  --accento-tenue: #e6effa;
+  --successo-testo: #1e7a3c;
+  --successo-tenue: #e6f2ea;
+  --avviso-testo: #9a5b00;
+  --avviso-tenue: #faf0df;
+  --xs: 4px; --sm: 8px; --md: 12px; --lg: 20px; --xl: 24px;
+  --raggio-sm: 6px; --raggio-md: 10px; --raggio-lg: 14px;
+  --font: system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="chiaro"]) {
+    --sfondo: #121212; --superficie: #1e1e1e; --testo: #f2f2f2; --testo-tenue: #a8a8a8; --linea: #3a3a3a; --faldone: #2a2a2a; --faldone-bordo: #3a3a3a;
+    --accento: #2997ff; --accento-tenue: #0f2438;
+    --successo-testo: #30d158; --successo-tenue: #12281a;
+    --avviso-testo: #ff9f0a; --avviso-tenue: #2e2210;
+  }
+}
+:root[data-tema="scuro"] {
+  --sfondo: #121212; --superficie: #1e1e1e; --testo: #f2f2f2; --testo-tenue: #a8a8a8; --linea: #3a3a3a; --faldone: #2a2a2a; --faldone-bordo: #3a3a3a;
+  --accento: #2997ff; --accento-tenue: #0f2438;
+  --successo-testo: #30d158; --successo-tenue: #12281a;
+  --avviso-testo: #ff9f0a; --avviso-tenue: #2e2210;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--sfondo); color: var(--testo); font: 400 13px/18px var(--font); }
+a { color: inherit; text-decoration: none; }
+
+.app { display: flex; min-height: 100vh; }
+
+/* Barra laterale */
+.barra { width: 240px; flex: none; background: var(--superficie); padding: var(--xl) var(--md); display: flex; flex-direction: column; gap: var(--xs); }
+.barra-titolo { margin: 0 0 11px; font: 600 17px/22px var(--font); }
+.voce { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: var(--sm) var(--md); border-radius: var(--raggio-md); font: 600 15px/20px var(--font); }
+.voce:hover { background: var(--linea); }
+.voce:focus-visible, .riga:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+.voce[aria-current="page"] { background: var(--accento-tenue); color: var(--accento); }
+.icona { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--testo-tenue); flex: none; }
+.voce[aria-current="page"] .icona { background: var(--accento); border-color: var(--accento); }
+
+/* Contenuto */
+.contenuto { flex: 1; min-width: 0; padding: 40px 48px 32px; display: flex; flex-direction: column; gap: var(--xl); align-items: stretch; }
+.intestazione { padding: var(--xs); }
+.titolo { margin: 0; font: 700 34px/41px var(--font); letter-spacing: -0.4px; }
+.sottotitolo { margin: 2px 0 0; font: 400 13px/18px var(--font); color: var(--testo-tenue); }
+.nota { margin: 0; padding: 0 var(--xs); font: 600 14px/20px var(--font); color: var(--testo-tenue); }
+.sezione { margin: 0; padding: 0 var(--xs); font: 700 16px/22px var(--font); color: var(--testo-tenue); }
+
+/* Etichetta stato */
+.pillola { display: inline-flex; align-items: center; gap: var(--xs); padding: var(--xs) var(--sm); border-radius: 999px; font: 600 11px/14px var(--font); letter-spacing: 0.2px; background: var(--superficie); color: var(--testo-tenue); white-space: nowrap; flex: none; }
+.pillola::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pillola.ok { background: var(--successo-tenue); color: var(--successo-testo); }
+.pillola.avviso { background: var(--avviso-tenue); color: var(--avviso-testo); }
+.avvisi { display: flex; flex-wrap: wrap; gap: var(--sm); }
+
+/* Griglie (5 colonne, gap 26) */
+.griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 168px)); gap: 26px; justify-content: start; }
+.cella { display: flex; flex-direction: column; gap: 2px; width: 168px; }
+.cornice { padding: var(--xs); border-radius: var(--raggio-md); }
+.copertina { width: 160px; height: 213px; background: var(--testo); color: var(--sfondo); padding: 13px 14px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.copertina .autore { margin: 0; font-size: 7.5px; line-height: 1.3; }
+.copertina .tit { margin: 3px 0 0; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.copertina .testa { height: 47px; overflow: hidden; }
+.copertina .segnaposto { flex: none; }
+.copertina .segnaposto { height: 107px; background: var(--linea); }
+.copertina .editore { margin: 0; font-size: 8px; min-height: 10px; }
+.copertina { position: relative; }
+.copertina .immagine { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--superficie); opacity: 0; }
+.copertina.con-immagine .immagine { opacity: 1; }
+.info { display: flex; width: 100%; justify-content: space-between; gap: var(--sm); padding: var(--xs) 10px; font: 400 12px/normal var(--font); min-height: 24px; }
+.info span { white-space: nowrap; }
+.info .nome { overflow: hidden; text-overflow: ellipsis; }
+.faldoni { display: flex; gap: var(--xs); }
+.faldone { width: 78px; height: 213px; padding: 6px; background: var(--faldone); border: 1px solid var(--faldone-bordo); border-radius: var(--raggio-sm); display: flex; }
+.faldone i { flex: 1; background: var(--linea); }
+.faldone:last-child i { background: var(--testo-tenue); }
+
+/* Righe lista */
+.lista { display: flex; flex-direction: column; }
+.riga { display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--linea); }
+.riga-testo { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--md); padding: var(--md) var(--xs); }
+.pallino { width: 24px; height: 24px; border-radius: 50%; flex: none; border: 2px solid var(--testo-tenue); }
+.pallino.fatto { background: var(--accento); border-color: var(--accento); }
+.riga-titolo { margin: 0; font: 400 17px/24px var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.riga-meta { margin: 2px 0 0; font: 400 13px/18px var(--font); color: var(--testo-tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.riga.letto .riga-titolo { color: var(--testo-tenue); }
+.riga > .pillola { margin-top: 0; }
+.testi { min-width: 0; flex: 1; }
+
+/* Stato */
+.scheda { background: var(--superficie); border-radius: var(--raggio-lg); padding: var(--lg); display: flex; flex-direction: column; gap: var(--xs); }
+.scheda h2 { margin: 0; font: 600 17px/22px var(--font); }
+.scheda p { margin: 0; font: 400 13px/18px var(--font); color: var(--testo-tenue); }
+.schede { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--xl); }
+.motivo { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md); }
+.motivo p { margin: 0; font: 700 14px/20px var(--font); color: var(--testo-tenue); }
+.elenco-avvisi { margin: 0; padding-left: 20px; color: var(--testo-tenue); }
+
+/* Stato vuoto */
+.vuoto { display: flex; flex-direction: column; align-items: center; gap: var(--md); padding-top: 120px; text-align: center; }
+.vuoto h2 { margin: 0; font: 700 24px/30px var(--font); }
+.vuoto p { margin: 0; font: 700 16px/22px var(--font); color: var(--testo-tenue); }
+
+/* Zona drop in home: solo interfaccia, nessun invio */
+.colonna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.colonna > .contenuto { flex: 1; }
+.zona-drop { margin: 40px 48px 0; display: flex; flex-direction: column; gap: var(--md); }
+.zona-drop[hidden] { display: none; }
+.zona-drop-area { border: 2px dashed var(--linea); border-radius: var(--raggio-lg); background: var(--superficie); padding: var(--xl) var(--lg); text-align: center; transition: border-color 120ms, background-color 120ms; }
+.zona-drop-area:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+.zona-drop-area.attiva { border-color: var(--accento); background: var(--accento-tenue); }
+.zona-drop-area.attiva .zona-drop-titolo { color: var(--accento); }
+.zona-drop-titolo { margin: 0; font: 600 17px/22px var(--font); }
+.zona-drop-aiuto { margin: var(--xs) 0 0; font: 400 13px/18px var(--font); color: var(--testo-tenue); }
+.zona-drop-messaggio { margin: 0; padding: 0 var(--xs); font: 600 13px/18px var(--font); color: var(--avviso-testo); }
+.zona-drop:not([hidden]) + .contenuto { padding-top: var(--xl); }
+
+/* Stato del Kindle in home: collegamento, spazio libero, ultimo backup, pulsante Backup ora */
+.kindle-home { margin: 40px 48px 0; padding: var(--lg); background: var(--superficie); border-radius: var(--raggio-lg); display: flex; align-items: center; justify-content: space-between; gap: var(--lg); flex-wrap: wrap; }
+.kindle-home[hidden] { display: none; }
+.kindle-home-testo { min-width: 0; display: flex; flex-direction: column; gap: var(--xs); }
+.kindle-home-stato { margin: 0; }
+.kindle-home-titolo { margin: 0; font: 600 17px/22px var(--font); }
+.kindle-home-dettagli { margin: 0; font: 400 13px/18px var(--font); color: var(--testo-tenue); }
+.kindle-home-messaggio { margin: 0; font: 600 13px/18px var(--font); color: var(--testo-tenue); }
+.kindle-home-messaggio.avviso { color: var(--avviso-testo); }
+.bottone { font: 600 14px/20px var(--font); padding: var(--sm) var(--lg); border-radius: var(--raggio-md); border: 1px solid var(--accento); background: var(--accento); color: var(--sfondo); cursor: pointer; }
+.bottone:hover:not(:disabled) { filter: brightness(1.08); }
+.bottone:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+.bottone:disabled { background: var(--linea); border-color: var(--linea); color: var(--testo-tenue); cursor: not-allowed; }
+.kindle-home:not([hidden]) + .zona-drop { margin-top: var(--xl); }
+
+/* Finestra stretta: la barra diventa una riga in alto */
+@media (max-width: 760px) {
+  .app { flex-direction: column; }
+  .barra { width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: var(--md); gap: var(--xs); }
+  .barra-titolo { width: 100%; margin: 0 var(--xs) 4px; }
+  .voce { min-height: 36px; padding: 6px 10px; font-size: 14px; gap: 8px; }
+  .contenuto { padding: 24px 16px 24px; }
+  .zona-drop { margin: 24px 16px 0; }
+  .kindle-home { margin: 24px 16px 0; }
+  .titolo { font-size: 28px; line-height: 34px; }
+  .griglia { grid-template-columns: repeat(auto-fill, 168px); justify-content: center; gap: 16px; }
+  .riga { flex-wrap: wrap; gap: var(--sm); padding-bottom: var(--md); }
+  .riga-testo { padding-bottom: 0; }
+  .riga > .pillola { margin-left: 40px; }
+  .riga-titolo, .riga-meta { white-space: normal; }
+}

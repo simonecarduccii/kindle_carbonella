@@ -7,8 +7,10 @@ fail() { echo "FALLITO: $*"; ERR=1; }
 
 # 1. Nessun testo visibile "Carbonella" nelle stringhe del programma (C) e nel pacchetto per il Kindle.
 if grep -n '"[^"]*Carbonella' src/*.c src/*.h; then fail "stringhe con Carbonella in src/"; fi
+# Identificatori e percorsi (X-Carbonella-Token, ~/Library/Caches/Carbonella, ...) restano: si salta
+# "Carbonella" attaccato a - / _ . o a un backtick.
 if grep -n 'Carbonella' pacchetto/extensions/carbonella/menu.json pacchetto/extensions/carbonella/config.xml \
-    pacchetto/carbonella/carbonella.conf README.md docs/*.md; then
+    pacchetto/carbonella/carbonella.conf README.md docs/*.md | grep -v -E '[-/_.`]Carbonella|Carbonella[-_/.`]'; then
     fail "Carbonella nel menu KUAL, nelle impostazioni o nei docs"
 fi
 grep -q '"name": "Brace"' pacchetto/extensions/carbonella/menu.json || fail "il menu KUAL non si chiama Brace"

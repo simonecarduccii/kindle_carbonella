@@ -1,5 +1,8 @@
 build/
 dist/
 *.o
+# the binary built at the root (a bare "carbonella" would also hide pacchetto/carbonella/)
+/carbonella
 __pycache__/
+*.pyc
 dati/

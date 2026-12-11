@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Carbonella</title>
+<link rel="stylesheet" href="/static/pannello.css">
+</head>
+<body>
+<div class="app">
+  <nav class="barra" aria-label="Sezioni">
+    <p class="barra-titolo">Carbonella</p>
+    <a class="voce" href="#/libreria" data-pagina="libreria"><span class="icona" aria-hidden="true"></span>Libreria</a>
+    <a class="voce" href="#/letti" data-pagina="letti"><span class="icona" aria-hidden="true"></span>Letti</a>
+    <a class="voce" href="#/raccolte" data-pagina="raccolte"><span class="icona" aria-hidden="true"></span>Raccolte</a>
+    <a class="voce" href="#/nuovi" data-pagina="nuovi"><span class="icona" aria-hidden="true"></span>Nuovi libri</a>
+    <a class="voce" href="#/stato" data-pagina="stato"><span class="icona" aria-hidden="true"></span>Stato Kindle</a>
+  </nav>
+  <div class="colonna">
+    <section class="kindle-home" id="kindle-home" aria-labelledby="kindle-home-titolo" hidden>
+      <div class="kindle-home-testo">
+        <p class="kindle-home-stato"><span class="pillola" id="kindle-home-pillola">Controllo del Kindle…</span></p>
+        <h2 class="kindle-home-titolo" id="kindle-home-titolo">Kindle</h2>
+        <p class="kindle-home-dettagli" id="kindle-home-dettagli"></p>
+        <p class="kindle-home-messaggio" id="kindle-home-messaggio" role="status" hidden></p>
+      </div>
+      <button type="button" class="bottone" id="kindle-home-backup" disabled>Backup ora</button>
+    </section>
+    <section class="zona-drop" id="zona-drop" aria-labelledby="zona-drop-titolo" hidden>
+      <div class="zona-drop-area" id="zona-drop-area" tabindex="0">
+        <p class="zona-drop-titolo" id="zona-drop-titolo">Trascina qui i libri nuovi</p>
+        <p class="zona-drop-aiuto">EPUB, MOBI, AZW3 o PDF · per ora mostra solo l'elenco, nessun file viene copiato</p>
+      </div>
+      <p class="zona-drop-messaggio" id="zona-drop-messaggio" role="status" hidden></p>
+      <div class="lista" id="zona-drop-elenco" hidden></div>
+    </section>
+    <main class="contenuto" id="contenuto" aria-live="polite">
+      <p class="nota">Caricamento…</p>
+    </main>
+  </div>
+</div>
+<noscript><p class="nota">Il pannello richiede JavaScript.</p></noscript>
+<script src="/static/pannello.js"></script>
+</body>
+</html>

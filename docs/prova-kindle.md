@@ -11,8 +11,10 @@ Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Brace da KUA
 
 ## Voto a stelle (1.2.1: solo cinque stelle)
 - [ ] Apri un libro, menu di lettura: la riga **Voto** mostra **cinque stelle disegnate** a destra, senza "‹ ›" e senza testo.
-- [ ] Destra: si riempie mezza stella alla volta (½, 1, 1½ … 5); sinistra toglie mezza stella; a zero restano cinque stelle vuote.
-- [ ] Centro sulla riga: avanti di mezza stella; dopo 5 stelle piene torna a vuote.
+- [ ] Destra o sinistra sulla riga Voto: il menu si chiude e le stelle compaiono **in sovrimpressione sopra il testo**, in una scheda piccola al centro della pagina; il testo del libro resta visibile attorno. Il primo tasto ha già cambiato mezza stella.
+- [ ] Nella scheda: destra riempie mezza stella alla volta (½, 1, 1½ … 5), sinistra toglie mezza stella; a zero restano cinque stelle vuote, a 5 resta 5. Nessun cursore.
+- [ ] Centro sulla riga Voto: apre la stessa scheda senza cambiare il voto. Centro, Indietro o Menu nella scheda: si torna a leggere la stessa pagina.
+- [ ] Colori della scheda: carta e grigi, niente bianco o nero pieni (bordo sottile grafite, stelle inchiostro #1A1A1A).
 - [ ] Metti **3 stelle e mezza**, esci dal libro, riapri il menu: le stelle sono ancora 3 e mezza.
 - [ ] **Esci e rientra da KUAL**: il voto c'è ancora. Poi `make log`: ci sono righe `rating: <titolo> / <autore> = 7 half stars in /mnt/us/carbonella/dati/voti.tsv`.
 - [ ] Sul Mac: `make dati-scarica`, poi `dati/voti.tsv` ha la riga `titolo<TAB>autore<TAB>7`.

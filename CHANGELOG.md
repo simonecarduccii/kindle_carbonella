@@ -12,6 +12,9 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 - **Menu della Home** in tre sezioni con meno righe: Consigli · Voto, scrivania, finito, raccolta, archivio ·
   (Ordina per) Impostazioni. "Crea nuova raccolta" resta dentro "Aggiungi alla raccolta", "Obiettivo
   giornaliero" dentro Impostazioni > Lettura.
+- **Voto mentre leggi** (item 144): le cinque stelle compaiono **in sovrimpressione sopra il testo**, in una
+  scheda piccola al centro della pagina, invece di restare nella riga del menu che copre la pagina. Destra e
+  sinistra: mezza stella, salvata subito; centro, Indietro o Menu: si torna a leggere. Nessun cursore.
 - `make test` controlla anche il tema (`build/test-tema`) e il nome (`strumenti/prova/test-nome.sh`).
 
 **1.2.1 · correzioni dopo la prova sul Kindle (10 dicembre)**

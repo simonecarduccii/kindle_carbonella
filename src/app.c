@@ -597,6 +597,49 @@ static int panel_run(App *a, Row *rows, int n, int *selp, const char *footer_l, 
     }
 }
 
+/* Voting while reading (Simone, 11 Dec, item 144): the stars come up over the text instead of replacing
+ * it. The menu panel closes, the page is drawn again and a small card (paper, 1 px grafite border) shows
+ * "Voto" and the five stars in the middle of the page; the text stays visible around it. Left/right
+ * change half a star and save at once (dati/voti.tsv), centre, Back or Menu go back to reading.
+ * 'dir' (-1, +1, 0) is the first step, from the Voto row. Returns K_NONE, or Home/timeout/quit. */
+static Key rating_overlay(App *a, LibEntry *e, int dir)
+{
+    const int w = 360, h = 24 + 26 + 12 + 17 + 24;
+    const int x = (a->W - w) / 2, y = (a->H - h) / 2;
+    const char *hint = "\xE2\x80\xB9 \xE2\x80\xBA mezza stella \xC2\xB7 centro: fatto";
+    int whole = 1;
+    if (dir && rating_save(a, e, rating_step(e->rating2, dir)) != 0)
+        return K_NONE; /* "Voto non salvato" was shown: back to reading */
+    for (;;) {
+        if (whole)
+            draw_page(a);
+        canvas_fill(&a->cv, x, y, w, h, G_CARTA);
+        canvas_frame(&a->cv, x - 1, y - 1, w + 2, h + 2, 1, G_GRAFITE);
+        font_draw_text(&a->cv, FACE_SANS_MEDIUM, 20, x + 24, ui_baseline(FACE_SANS_MEDIUM, 20, y + 24, 26), "Voto",
+                       G_NERO, 0);
+        stars_draw(&a->cv, x + w - 24 - 116, y + 27, e->rating2, G_NERO);
+        int hw = font_text_width(FACE_MONO, 13, hint);
+        font_draw_text(&a->cv, FACE_MONO, 13, x + (w - hw) / 2, ui_baseline(FACE_MONO, 13, y + 24 + 26 + 12, 17), hint,
+                       G_CENERE, 0);
+        if (whole)
+            full(a, REFRESH_PARTIAL);
+        else
+            display_update(&a->cv, (Rect){ x - 1, y - 1, w + 2, h + 2 }, REFRESH_PARTIAL);
+        whole = 0;
+        Key k = wait_key(a, NULL);
+        if (k == K_LEFT || k == K_RIGHT) {
+            if (rating_save(a, e, rating_step(e->rating2, k == K_RIGHT ? 1 : -1)) != 0)
+                whole = 1; /* the error message covered the page */
+        } else if (k == K_SELECT || k == K_BACK || k == K_MENU) {
+            return K_NONE;
+        } else if (k == K_HOME || k == K_TIMEOUT || k == K_QUIT) {
+            return k;
+        } else if (k == K_NONE) {
+            whole = 1; /* back from standby: the cover was on screen */
+        }
+    }
+}
+
 /* Small "Pannello menu" in the middle of the screen, over the screen faded to 30% (frame
  * "00 Home Menù Raccolta"): 424 px wide, rows of 56 px. Returns the chosen row, -1 for Back. */
 #define POPUP_MAX 11
@@ -3207,10 +3250,9 @@ static int reader_menu(App *a)
         int r = panel_run(a, rows, M_N, &sel, left, NULL, right, percent_of(a) / 100.0, (1u << M_SIZE) | (1u << M_RATING), &k);
         switch (r) {
         case -2: /* left/right on the size or the rating row */
-            if (sel == M_RATING) {
-                if (rating_save(a, a->entry, rating_step(a->entry->rating2, k == K_RIGHT ? 1 : -1)) != 0)
-                    redraw = 1;
-                continue;
+            if (sel == M_RATING) { /* the stars over the text, the first half star already changed */
+                Key ko = rating_overlay(a, a->entry, k == K_RIGHT ? 1 : -1);
+                return ko == K_NONE ? -1 : ko == K_HOME ? GO_LIBRARY : GO_EXIT;
             }
             change_size(a, k == K_RIGHT ? 1 : -1);
             sel = M_SIZE;
@@ -3221,11 +3263,10 @@ static int reader_menu(App *a)
             sel = M_SIZE;
             redraw = 1;
             continue;
-        case M_RATING: /* centre: next half star, after 5 stars back to none */
-            if (rating_save(a, a->entry, a->entry->rating2 >= 10 ? 0 : a->entry->rating2 + 1) != 0)
-                redraw = 1;
-            sel = M_RATING;
-            continue;
+        case M_RATING: { /* centre: the stars over the text, left/right there */
+            Key ko = rating_overlay(a, a->entry, 0);
+            return ko == K_NONE ? -1 : ko == K_HOME ? GO_LIBRARY : GO_EXIT;
+        }
         case M_MARK: bookmark_toggle(a); return -1;
         case M_SEARCH: search_run(a); return -1;
         case M_HIGHLIGHT: highlight_run(a); return -1;

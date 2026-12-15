@@ -690,8 +690,8 @@ void ratings_apply(Library *lib, const char *data_dir)
     free(data);
 }
 
-/* Rating typed on the Kindle: rewrites the book's line in dati/voti.tsv (0 = no vote, kept as a line so it
- * also beats the history's stars). storico.tsv is never touched. */
+/* Rating typed on the Kindle: rewrites the book's line in dati/voti.tsv. "No vote" (0) is never written as a 0:
+ * the field is left empty, which still beats the history's stars. storico.tsv is never touched. */
 int rating_set(const char *data_dir, LibEntry *e, int rating2)
 {
     if (rating2 < 0 || rating2 > 10)
@@ -706,7 +706,7 @@ int rating_set(const char *data_dir, LibEntry *e, int rating2)
     char *buf = xmalloc(cap);
     if (!old)
         n += snprintf(buf + n, cap - n, "# Voti dati sul Kindle, in mezzi punti (7 = 3,5 stelle); battono lo storico.\n"
-                                        "# titolo<TAB>autore<TAB>voto 0..10<TAB>percorso (la chiave; titolo e autore valgono solo per le righe vecchie)\n");
+                                        "# titolo<TAB>autore<TAB>voto 1..10 (vuoto = nessun voto)<TAB>percorso (la chiave; titolo e autore valgono solo per le righe vecchie)\n");
     char *save = NULL;
     for (char *line = old ? strtok_r(old, "\n", &save) : NULL; line; line = strtok_r(NULL, "\n", &save)) {
         if (line[0] != '#') {
@@ -724,7 +724,10 @@ int rating_set(const char *data_dir, LibEntry *e, int rating2)
         }
         n += snprintf(buf + n, cap - n, "%s\n", line);
     }
-    n += snprintf(buf + n, cap - n, e->path ? "%s\t%s\t%d\t%s\n" : "%s\t%s\t%d\n", e->title, e->author, rating2, e->path); /* 0 too: "no vote" beats the history */
+    char num[8] = "";
+    if (rating2)
+        snprintf(num, sizeof num, "%d", rating2);
+    n += snprintf(buf + n, cap - n, e->path ? "%s\t%s\t%s\t%s\n" : "%s\t%s\t%s\n", e->title, e->author, num, e->path);
     free(old);
     int rc = write_file_atomic(path, buf, n);
     free(buf);

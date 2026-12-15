@@ -4514,6 +4514,8 @@ static void star(Canvas *c, float x, float y, int fill, uint8_t ink)
 /* The five stars of a rating in half stars (0..10). */
 static void stars_draw(Canvas *c, float x, float y, int rating2, uint8_t ink)
 {
+    if (rating2 <= 0) /* no vote: no stars at all, not even empty ones */
+        return;
     for (int s = 0; s < 5; s++)
         star(c, x + s * 24, y, rating2 >= 2 * s + 2 ? 2 : rating2 == 2 * s + 1 ? 1 : 0, ink);
 }

@@ -331,6 +331,14 @@ int finish_prompt_due(int percent, int finished_hist)
     return percent >= FINISH_PROMPT_PERCENT && !finished_hist;
 }
 
+/* Selection once the menu is closed and the screen is made again: the book with the frame, else the same place. */
+int menu_sel_after(int sel, int n, int found)
+{
+    if (found >= 0)
+        return found;
+    return sel < n ? sel : n > 0 ? n - 1 : 0;
+}
+
 int home_menu_ids(int mode, int finished, int *ids)
 {
     static const int ORDER[4][8] = {

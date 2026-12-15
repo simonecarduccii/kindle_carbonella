@@ -5438,7 +5438,7 @@ static int sl_index_of(const SLayout *L, const LibEntry *e, int home)
 
 static int shelf_run(App *a, int home, LibEntry *focus)
 {
-    int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0, want_tab = -1;
+    int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0, want_tab = -1, menu_sel = -1;
     SLayout L = { 0 };
     int mode_changed = 1;
     int prev_shelf = g_shelf, prev_desk = g_desk; /* the desk opens the shelf: it gets its own mode back on return */
@@ -5458,6 +5458,10 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             else
                 layout_shelf(a, &L);
             sel = keep ? sl_index_of(&L, keep, home) : -1;
+            if (menu_sel >= 0) { /* the menu closed: the same place, never the default one */
+                sel = menu_sel_after(menu_sel, L.n, sel);
+                menu_sel = -1;
+            }
             if (sel < 0)
                 sel = !home ? (want_tab >= 0 ? want_tab : L.n > 2 ? 2 : 0) : was_big || L.n < 2 ? 0 : 1;
             want_tab = -1;
@@ -5638,6 +5642,7 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             }
             mode_changed = 1;
             focus = f;
+            menu_sel = sel;
             continue;
         }
         case K_TIMEOUT:
@@ -5807,7 +5812,7 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
             LibEntry *keep = cells[sel].kind == CELL_BOOK ? cells[sel].e : NULL;
             free(cells);
             n = build_cells(a, folder, read_view, &cells);
-            sel = initial_sel(cells, n, keep);
+            sel = keep ? initial_sel(cells, n, keep) : menu_sel_after(sel, n, -1);
             top_row = sel / 3 > 0 ? sel / 3 - 1 : 0;
             redraw = 1;
             continue;

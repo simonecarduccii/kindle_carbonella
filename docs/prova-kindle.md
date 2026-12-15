@@ -48,3 +48,7 @@ Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Brace da KUA
 ## Consigli e spunta (Brace, passo 1)
 - [ ] Menu del libro: non c'è più "Consigli". Libreria > Libreria Kindle: in alto la sezione "Consigli" con le copertine di `dati/consigli.tsv` (solo libri già sul Kindle e non letti); centro apre il libro. Senza il file la sezione non compare.
 - [ ] I libri dello storico hanno una piccola spunta nell'angolo in alto a destra della copertina; gli altri no.
+
+## Libreria: titolo, autore, copertina intera (Brace, passo 2)
+- [ ] Libreria > Libreria Kindle: sotto ogni copertina il titolo (max 2 righe, "..." se lungo) e sotto l'autore in piccolo grigio; le colonne sono quelle di prima.
+- [ ] Ogni copertina è intera (nessun taglio), in proporzione, in basso a sinistra del riquadro, con un bordino grigio sottile visibile anche sulle copertine chiare.

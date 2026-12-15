@@ -32,8 +32,31 @@ static void scrivi(const char *id, const char *ext, int w, size_t bytes)
     fclose(f);
 }
 
+static int wd(const char *t) { return (int)strlen(t) * 7; } /* larghezza finta: 7 px a carattere */
+
+static void prova_griglia(void)
+{
+    int w, h;
+    cover_fit(114, 155, 240, 320, &w, &h); /* 3:4: limitata dalla larghezza */
+    CHECK(w == 114 && h == 152, "fit 3:4 = %dx%d", w, h);
+    cover_fit(114, 155, 160, 232, &w, &h); /* più stretta: limitata dall'altezza */
+    CHECK(h == 155 && w == 107, "fit stretta = %dx%d", w, h);
+    cover_fit(114, 155, 400, 100, &w, &h); /* molto larga: mai oltre il riquadro */
+    CHECK(w == 114 && h == 29, "fit larga = %dx%d", w, h);
+
+    char a[160], b[160];
+    CHECK(text_two_lines(126, wd, "Dune", a, b, sizeof a) == 1 && !strcmp(a, "Dune") && !b[0], "titolo corto");
+    CHECK(text_two_lines(126, wd, "Il nome della rosa", a, b, sizeof a) == 1 && !strcmp(a, "Il nome della rosa"), "18 car. = 126 px");
+    CHECK(text_two_lines(126, wd, "Cent'anni di solitudine amore", a, b, sizeof a) == 2 && !strcmp(a, "Cent'anni di") && !strcmp(b, "solitudine amore"), "due righe: '%s' | '%s'", a, b);
+    CHECK(text_two_lines(126, wd, "Una storia lunghissima che non finisce mai di essere raccontata", a, b, sizeof a) == 2
+              && strlen(b) <= 18 && !strcmp(b + strlen(b) - 3, "..."), "taglio con ...: '%s'", b);
+    CHECK(text_two_lines(126, wd, "Supercalifragilistichespiralidoso e altro", a, b, sizeof a) == 2 && wd(a) <= 126, "parola lunga");
+    CHECK(text_two_lines(126, wd, "   ", a, b, sizeof a) == 0, "vuoto");
+}
+
 int main(void)
 {
+    prova_griglia();
     snprintf(dir, sizeof dir, "/tmp/test-copertine-XXXXXX");
     if (!mkdtemp(dir)) {
         perror("mkdtemp");

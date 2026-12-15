@@ -827,13 +827,45 @@ static float between(float top, float bottom, float h)
     return y < top ? top : y;
 }
 
+/* The title of every model (600 x 800): body in px (Dec 2026: about 12% bigger than before, which was 56, 60, 46, 48,
+ * 52, 48), line height, width, lines allowed, face, tracking, caps. One table for the drawing and for the test. */
+typedef struct {
+    Face face;
+    float px, track, lh, w;
+    int max_lines, upcase;
+} TitleSpec;
+
+static const TitleSpec TITLE[N_MODELS] = {
+    [M_SELLERIO] = { FACE_BODONI, 63, 0, 1.12f, 496, 3, 0 },
+    [M_ADELPHI] = { FACE_BASK_ITALIC, 67, 0, 1.18f, 496, 3, 0 },
+    [M_EINAUDI] = { FACE_MONO_BOLD, 52, 0, 1.18f, 516, 3, 1 },
+    [M_FELTRINELLI] = { FACE_MONO_BOLD, 54, 0, 1.18f, 466, 2, 0 },
+    [M_BOMPIANI] = { FACE_BASK, 58, 0, 1.18f, 492, 3, 0 },
+    [M_MONDADORI] = { FACE_BASK, 54, 0.07f, 1.3f, 530, 3, 0 },
+};
+
+float cover_title_px(int model) { return TITLE[model].px; }
+
+int cover_title_lines(int model, float px, const char *title, int *cut)
+{
+    const TitleSpec *t = &TITLE[model];
+    Model m = { NULL, 0, 0, 1, 0 };
+    if (px <= 0)
+        px = t->px;
+    int n = model_text(&m, t->face, px, t->track, t->lh, 0, 0, t->w, 0, t->max_lines + 1, title, t->upcase, 0, 1);
+    if (cut)
+        *cut = n > t->max_lines;
+    return n > t->max_lines ? t->max_lines : n;
+}
+
 static void model_sellerio(const Model *m, const char *t, const char *au, const char *pub, int ours)
 {
     mrect(m, 0, 0, 600, 800, G_GRAFITE);                                                 /* #222 */
     int na = model_text(m, FACE_BODONI, 28, 0.12f, 1.3f, 52, 48, 496, 0, 2, au, 0, G_CARTA, 0);
     float ttop = 48 + lines_h(28, 1.3f, na) + 12;
-    int nt = model_text(m, FACE_BODONI, 56, 0, 1.12f, 52, ttop, 496, 0, 3, t, 0, G_CARTA, 0);
-    float head = ttop + lines_h(56, 1.12f, nt), foot = 740;
+    const TitleSpec *ts = &TITLE[M_SELLERIO];
+    int nt = model_text(m, ts->face, ts->px, ts->track, ts->lh, 52, ttop, ts->w, 0, ts->max_lines, t, ts->upcase, G_CARTA, 0);
+    float head = ttop + lines_h(ts->px, ts->lh, nt), foot = 740;
     float ih = 400;
     if (foot - head - 40 < ih)
         ih = foot - head - 40;
@@ -850,8 +882,9 @@ static void model_adelphi(const Model *m, const char *t, const char *au, const c
     mrect(m, 22, 99, 556, 679, G_LEGGERO); /* #CCC panel */
     int na = model_text(m, FACE_BASK_ITALIC, 28, 0.10f, 1.3f, 52, 130, 496, 1, 2, au, 0, G_NERO, 0);
     float ttop = 130 + lines_h(28, 1.3f, na) + 20;
-    int nt = model_text(m, FACE_BASK_ITALIC, 60, 0, 1.18f, 52, ttop, 496, 1, 3, t, 0, G_NERO, 0);
-    float head = ttop + lines_h(60, 1.18f, nt) + 20, ih = 320;
+    const TitleSpec *ts = &TITLE[M_ADELPHI];
+    int nt = model_text(m, ts->face, ts->px, ts->track, ts->lh, 52, ttop, ts->w, 1, ts->max_lines, t, ts->upcase, G_NERO, 0);
+    float head = ttop + lines_h(ts->px, ts->lh, nt) + 20, ih = 320;
     if (712 - head < ih)
         ih = 712 - head;
     if (ih > 40)
@@ -863,8 +896,9 @@ static void model_einaudi(const Model *m, const char *t, const char *au, const c
     mrect(m, 0, 0, 600, 800, G_VELO);
     int na = model_text(m, FACE_MONO_BOLD, 28, 0.10f, 1.3f, 42, 42, 516, 1, 2, au, 1, G_NERO, 0);
     float ttop = 42 + lines_h(28, 1.3f, na) + 16;
-    int nt = model_text(m, FACE_MONO_BOLD, 46, 0, 1.18f, 42, ttop, 516, 1, 3, t, 1, G_GRAFITE, 0);
-    float head = ttop + lines_h(46, 1.18f, nt), foot = 760, ih = 456;
+    const TitleSpec *ts = &TITLE[M_EINAUDI];
+    int nt = model_text(m, ts->face, ts->px, ts->track, ts->lh, 42, ttop, ts->w, 1, ts->max_lines, t, ts->upcase, G_GRAFITE, 0);
+    float head = ttop + lines_h(ts->px, ts->lh, nt), foot = 760, ih = 456;
     if (foot - head - 40 < ih)
         ih = foot - head - 40;
     if (ih > 40)
@@ -887,8 +921,9 @@ static void model_feltrinelli(const Model *m, const char *t, const char *au, con
     }
     mrect(m, 0, 30, 600, 770, G_LEGGERO); /* #CCC panel */
     int na = model_text(m, FACE_MONO_BOLD, 30, 0.10f, 1.3f, 82, 0, 466, 0, 2, au, 1, G_NERO, 1);
-    int nt = model_text(m, FACE_MONO_BOLD, 48, 0, 1.18f, 82, 0, 466, 0, 2, t, 0, G_GRAFITE, 1);
-    float nh = lines_h(30, 1.3f, na) + 4 + lines_h(48, 1.18f, nt);
+    const TitleSpec *ts = &TITLE[M_FELTRINELLI];
+    int nt = model_text(m, ts->face, ts->px, ts->track, ts->lh, 82, 0, ts->w, 0, ts->max_lines, t, ts->upcase, G_GRAFITE, 1);
+    float nh = lines_h(30, 1.3f, na) + 4 + lines_h(ts->px, ts->lh, nt);
     /* illustration from 73 (square since v1.0.2, as in Simone's reference), then name and title, then the
      * logo at 708: equal gaps */
     float ih = 496, gap = (708 - 74 - ih - nh) / 2;
@@ -900,7 +935,7 @@ static void model_feltrinelli(const Model *m, const char *t, const char *au, con
         illustration(m, 52, 74, 496, ih, G_FUMO); /* #AAA */
     float ntop = 74 + ih + gap;
     model_text(m, FACE_MONO_BOLD, 30, 0.10f, 1.3f, 82, ntop, 466, 0, 2, au, 1, G_NERO, 0);
-    model_text(m, FACE_MONO_BOLD, 48, 0, 1.18f, 82, ntop + lines_h(30, 1.3f, na) + 4, 466, 0, 2, t, 0, G_GRAFITE, 0);
+    model_text(m, ts->face, ts->px, ts->track, ts->lh, 82, ntop + lines_h(30, 1.3f, na) + 4, ts->w, 0, ts->max_lines, t, ts->upcase, G_GRAFITE, 0);
     float tri[6] = { m->ox + 52 * m->s, m->oy + 735 * m->s, m->ox + 77 * m->s, m->oy + 710 * m->s,
                      m->ox + 77 * m->s, m->oy + 760 * m->s };
     canvas_polygon(m->c, tri, 3, mink(m, G_NERO));
@@ -919,7 +954,7 @@ static void model_bompiani(const Model *m, const char *t, const char *au, const 
     illustration(m, 4, 194, 592, 226, G_CENERE); /* "Illustrazione" band, #666 */
     mdisc(m, 300, 416, 38, 38); /* #D9D9D9 */
     model_text(m, FACE_BASK, 28, 0.10f, 1.3f, 54, 70, 492, 1, 2, au, 1, G_NERO, 0);
-    model_text(m, FACE_BASK, 52, 0, 1.18f, 54, 494, 492, 1, 3, t, 0, G_GRAFITE, 0);
+    model_text(m, TITLE[M_BOMPIANI].face, TITLE[M_BOMPIANI].px, 0, TITLE[M_BOMPIANI].lh, 54, 494, TITLE[M_BOMPIANI].w, 1, TITLE[M_BOMPIANI].max_lines, t, 0, G_GRAFITE, 0);
     model_text(m, FACE_BASK, 16, 0.10f, 1.25f, 54, 726, 492, 1, 1, ours ? "Bompiani" : pub, 1, G_NERO, 0);
 }
 
@@ -937,8 +972,9 @@ static void model_mondadori(const Model *m, const char *t, const char *au, const
     }
     int na = model_text(m, FACE_BASK, 26, 0.07f, 1.3f, 35, 173, 530, 0, 2, au, 0, G_NERO, 0);
     float ttop = 173 + lines_h(26, 1.3f, na) + 10;
-    int nt = model_text(m, FACE_BASK, 48, 0.07f, 1.3f, 35, ttop, 530, 0, 3, t, 0, G_NERO, 0);
-    float ill_top = 376, below = ttop + lines_h(48, 1.3f, nt) + 30;
+    const TitleSpec *ts = &TITLE[M_MONDADORI];
+    int nt = model_text(m, ts->face, ts->px, ts->track, ts->lh, 35, ttop, ts->w, 0, ts->max_lines, t, ts->upcase, G_NERO, 0);
+    float ill_top = 376, below = ttop + lines_h(ts->px, ts->lh, nt) + 30;
     if (below > ill_top)
         ill_top = below;
     if (684 - ill_top > 40)

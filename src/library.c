@@ -9,7 +9,8 @@
  *   letture.tsv    reading sessions (start, end, pages): the base for the "Obiettivi" screen
  *   pagine_carta.tsv  (optional) pages of the paper edition, wins over the copy shipped with Carbonella
  *   cartacei.tsv   (optional) Simone's paper books at home: titolo, autore, editore, pagine, ISBN, dove
- *   metadati.tsv   (optional) title/author corrected on the Kindle: percorso, titolo, autore (win over the EPUB)
+ *   pagine.tsv     (optional) paper pages per book: percorso, pagine, fonte (strumenti/pagine.py)
+ *   metadati.tsv   (optional) title/author/pages corrected on the Kindle: percorso, titolo, autore, pagine (win over the EPUB)
  *   scrivania.tsv  (optional) the books in evidence on the Home, in order: titolo, autore
  *   storico.tsv    (optional) books read before Carbonella: titolo, autore, editore, finito il
  *                  (AAAA-MM-GG, or AAAA-MM, or AAAA), pagine, voto (0-5), ISBN
@@ -470,10 +471,36 @@ int rating_set(const char *data_dir, LibEntry *e, int rating2)
     return rc == 0 ? 0 : -1;
 }
 
-/* metadati.tsv: percorso <TAB> titolo <TAB> autore. The last line of a book wins; both fields empty = restored. */
+/* pagine.tsv (from strumenti/pagine.py): percorso <TAB> pagine <TAB> fonte. A missing or empty value is no pages. */
+static void book_pages_load(Library *lib, const char *data_dir)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/pagine.tsv", data_dir);
+    char *data = read_file(path, NULL);
+    if (!data)
+        return;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "\r")] = 0;
+        char *f[3];
+        if (line[0] == '#' || split_tsv(line, f, 3) < 2)
+            continue;
+        LibEntry *e = library_find(lib, f[0]);
+        int n = atoi(f[1]);
+        if (e && n > 0 && n < 100000)
+            e->book_pages = n;
+    }
+    free(data);
+}
+
+/* metadati.tsv: percorso <TAB> titolo <TAB> autore [<TAB> pagine]. The last line of a book wins; all fields empty
+ * = restored (the pages too: pagine.tsv or none). */
 void metadata_apply(Library *lib, const char *data_dir)
 {
     char path[1024];
+    for (int i = 0; i < lib->n; i++)
+        lib->e[i].book_pages = 0;
+    book_pages_load(lib, data_dir);
     for (int i = 0; i < lib->n; i++) {
         LibEntry *e = &lib->e[i];
         if (e->epub_title) { /* second run on the same list: start again from the EPUB's own values */
@@ -490,21 +517,26 @@ void metadata_apply(Library *lib, const char *data_dir)
     if (!data)
         return;
     char **lt = xcalloc(lib->n + 1, sizeof(char *)), **la = xcalloc(lib->n + 1, sizeof(char *));
+    int *lp = xcalloc(lib->n + 1, sizeof(int));
     char *save = NULL;
     for (char *line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         line[strcspn(line, "\r")] = 0;
-        char *f[3];
-        if (line[0] == '#' || split_tsv(line, f, 3) < 3)
+        char *f[4];
+        int nf = line[0] == '#' ? 0 : split_tsv(line, f, 4);
+        if (nf < 3)
             continue;
         LibEntry *e = library_find(lib, f[0]);
         if (e) { /* the last line of a book wins as a whole (also over an earlier title it no longer has) */
             lt[e - lib->e] = f[1];
             la[e - lib->e] = f[2];
+            lp[e - lib->e] = nf >= 4 && atoi(f[3]) > 0 && atoi(f[3]) < 100000 ? atoi(f[3]) : 0;
         }
     }
     for (int i = 0; i < lib->n; i++) {
         LibEntry *e = &lib->e[i];
-        e->edited = lt[i] && (lt[i][0] || la[i][0]); /* both empty = restored: the scan has the EPUB's values */
+        e->edited = lt[i] && (lt[i][0] || la[i][0] || lp[i]); /* all empty = restored: the scan has the EPUB's values */
+        if (e->edited && lp[i])
+            e->book_pages = lp[i];
         if (e->edited && lt[i][0]) {
             free(e->title);
             e->title = xstrdup(lt[i]);
@@ -516,11 +548,12 @@ void metadata_apply(Library *lib, const char *data_dir)
     }
     free(lt);
     free(la);
+    free(lp);
     free(data);
 }
 
-/* Appends the book's line (title/author, or both empty to restore). 0 = done, -1 = could not write. */
-int metadata_set(const char *data_dir, const char *bpath, const char *title, const char *author)
+/* Appends the book's line (title/author/pages, or all empty to restore; pages <= 0 = none). 0 = done, -1 = could not write. */
+int metadata_set(const char *data_dir, const char *bpath, const char *title, const char *author, int pages)
 {
     char path[1024], t[512], au[512];
     snprintf(path, sizeof path, "%s/metadati.tsv", data_dir);
@@ -543,15 +576,18 @@ int metadata_set(const char *data_dir, const char *bpath, const char *title, con
     size_t cap = ol + strlen(bpath) + strlen(t) + strlen(au) + 256, n = 0;
     char *buf = xmalloc(cap);
     if (!old)
-        n += snprintf(buf + n, cap - n, "# Titoli e autori corretti sul Kindle: percorso<TAB>titolo<TAB>autore. Vince l'ultima riga del libro;\n"
-                                        "# campi vuoti = ripristinato (si torna ai dati dell'EPUB). Non cancellare righe.\n");
+        n += snprintf(buf + n, cap - n, "# Titoli, autori e pagine corretti sul Kindle: percorso<TAB>titolo<TAB>autore<TAB>pagine. Vince l'ultima riga del libro;\n"
+                                        "# campi vuoti = ripristinato (si torna ai dati dell'EPUB e di pagine.tsv). Non cancellare righe.\n");
     else {
         memcpy(buf, old, ol);
         n = ol;
         if (n && buf[n - 1] != '\n')
             buf[n++] = '\n';
     }
-    n += snprintf(buf + n, cap - n, "%s\t%s\t%s\n", bpath, t, au);
+    if (pages > 0)
+        n += snprintf(buf + n, cap - n, "%s\t%s\t%s\t%d\n", bpath, t, au, pages);
+    else
+        n += snprintf(buf + n, cap - n, "%s\t%s\t%s\t\n", bpath, t, au);
     free(old);
     int rc = write_file_atomic(path, buf, n);
     free(buf);
@@ -560,9 +596,9 @@ int metadata_set(const char *data_dir, const char *bpath, const char *title, con
 
 /* metadata_set + on success the list in memory takes the new title/author at once (no rescan). On failure the
  * file and the list stay as they were. */
-int library_metadata_set(Library *lib, const char *data_dir, const char *bpath, const char *title, const char *author)
+int library_metadata_set(Library *lib, const char *data_dir, const char *bpath, const char *title, const char *author, int pages)
 {
-    int rc = metadata_set(data_dir, bpath, title, author);
+    int rc = metadata_set(data_dir, bpath, title, author, pages);
     if (rc == 0)
         metadata_apply(lib, data_dir);
     return rc;

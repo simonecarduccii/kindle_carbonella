@@ -9,5 +9,9 @@ n=$(grep -c 'grid_book_draw(a' $f)
 for w in RG_W RG_H RG_PITCH RG_GX 'SHELF_COLS' 'i % 5' 'sel % 5'; do
     grep -q "$w" $f && { echo "FALLITO: resto della vecchia griglia in app.c: $w"; fail=1; }
 done
+# i tasti di pagina del Kindle 4 (src/input.c): 104 e 191 avanti, 109 e 193 indietro
+awk '/case 104:/{a=1} /case 191:/{b=1} /return K_NEXT/{if(a&&b)n=1} /case 109:/{c=1} /case 193:/{d=1} /return K_PREV/{if(c&&d)p=1} END{exit !(n&&p)}' src/input.c \
+    || { echo "FALLITO: i codici 104/191 (avanti) e 109/193 (indietro) non sono mappati su K_NEXT/K_PREV"; fail=1; }
+grep -q 'page_step(k)' $f || { echo "FALLITO: Libri letti non usa page_step per i tasti di pagina"; fail=1; }
 [ $fail = 0 ] && echo "test-griglia.sh: ok"
 exit $fail

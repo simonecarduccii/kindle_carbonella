@@ -4064,19 +4064,22 @@ static void mark_finished(App *a, LibEntry *e)
 #define DESK_LIMIT 5 /* books Simone chooses; the sixth place is the "Libreria" binder (2 Dec) */
 enum { HM_LEGACY, HM_DESK, HM_LIBRARY };
 
-/* "Modifica autore e titolo": the keyboard twice (title, then author) starting from the current text. The
- * correction goes in dati/metadati.tsv, the EPUB is never touched. Returns 1 if saved. */
+/* "Modifica titolo, autore e pagine": the keyboard three times (title, author, pages of the paper edition) starting
+ * from the current text. The correction goes in dati/metadati.tsv, the EPUB is never touched. Returns 1 if saved. */
 static int edit_metadata(App *a, LibEntry *e)
 {
-    char t[256], au[256];
+    char t[256], au[256], pg[16] = "";
     snprintf(t, sizeof t, "%s", e->title);
     snprintf(au, sizeof au, "%s", e->author);
+    if (e->book_pages > 0)
+        snprintf(pg, sizeof pg, "%d", e->book_pages);
     kb_done_label = "Avanti";
-    int ok = keyboard_edit(a, a->name, "Modifica titolo", NULL, "Passo 1 di 2. Cancella cancella tutto.", 0, 0, t, sizeof t);
+    int ok = keyboard_edit(a, a->name, "Modifica titolo", NULL, "Passo 1 di 3. Cancella cancella tutto.", 0, 0, t, sizeof t);
+    ok = ok && t[0] && keyboard_edit(a, a->name, "Modifica autore", NULL, "Passo 2 di 3. Nome Cognome.", 0, 0, au, sizeof au);
     kb_done_label = "Fatto";
-    if (!ok || !t[0] || !keyboard_edit(a, a->name, "Modifica autore", NULL, "Passo 2 di 2. Nome Cognome.", 0, 0, au, sizeof au))
+    if (!ok || !keyboard_edit(a, a->name, "Pagine del cartaceo", NULL, "Passo 3 di 3. Solo il numero; vuoto = nessuna.", 0, 0, pg, sizeof pg))
         return 0;
-    if (library_metadata_set(&a->lib, a->data, e->path, t, au) != 0) {
+    if (library_metadata_set(&a->lib, a->data, e->path, t, au, atoi(pg) > 0 && atoi(pg) < 100000 ? atoi(pg) : 0) != 0) {
         message(a, "Non salvato", "Non riesco a scrivere dati/metadati.tsv sul Kindle.", REFRESH_PARTIAL);
         input_wait(3000, NULL);
         return 0;
@@ -4126,8 +4129,8 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
         case R_ADDCOLL: rows[i] = (Row){ "Aggiungi alla raccolta", "", ICON_ARROW }; break;
         case R_UNDESK: rows[i] = (Row){ "Togli dalla scrivania", "", ICON_MINUS }; break;
         case R_FINISHED: rows[i] = (Row){ "Salva come finito", "", ICON_ARROW }; break;
-        case R_EDIT: rows[i] = (Row){ "Modifica autore e titolo", "", ICON_ARROW }; break;
-        case R_RESTORE: rows[i] = (Row){ "Ripristina autore e titolo", "", ICON_ARROW }; break;
+        case R_EDIT: rows[i] = (Row){ "Modifica titolo, autore e pagine", "", ICON_ARROW }; break;
+        case R_RESTORE: rows[i] = (Row){ "Ripristina titolo, autore e pagine", "", ICON_ARROW }; break;
         case R_ARCHIVE:
             rows[i] = (Row){ in_archive ? "Togli dall’archivio" : "Archivia libro", "", ICON_ARROW };
             break; /* Simone: in the archive "Archivia libro" becomes "Togli dall'archivio" */
@@ -4222,7 +4225,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
             return changed;
         case R_EDIT: return edit_metadata(a, focus) ? 1 : changed;
         case R_RESTORE:
-            if (library_metadata_set(&a->lib, a->data, focus->path, "", "") != 0) {
+            if (library_metadata_set(&a->lib, a->data, focus->path, "", "", 0) != 0) {
                 message(a, "Non riesco a ripristinare", "Non riesco a scrivere dati/metadati.tsv sul Kindle.", REFRESH_PARTIAL);
                 input_wait(3000, NULL);
                 return changed;
@@ -4676,7 +4679,7 @@ static void sl_small(SLayout *L, LibEntry *e, int col, float y, const char *cap,
     snprintf(i->cap, sizeof i->cap, "%s", cap);
 }
 
-/* ---------------------------------------------- Libri letti: a page per year, the grid of the Libreria: 4 columns x 2 rows (Simone, 2 Dec) */
+/* ---------------------------------------------- Libri letti: a page per year, the grid of the Libreria: 4 columns x 3 rows (Simone, 2 Dec) */
 
 static int year_of_read(App *a, const LibEntry *e)
 {
@@ -4689,7 +4692,7 @@ static int year_of_read(App *a, const LibEntry *e)
     return -1;
 }
 
-#define RPAGE_N (GRID_COLS * 2) /* books of a page: two rows of the grid */
+#define RPAGE_N GRID_READ_PER_PAGE /* books of a page: 4 columns x 3 rows of the grid */
 
 typedef struct {
     int year, part, parts; /* part of the year when it has more than RPAGE_N books */
@@ -4703,7 +4706,6 @@ typedef struct {
     int np;
 } RList;
 
-static const char *MONTHS_SHORT[12] = { "gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic" };
 
 /* The books read (real and without EPUB), most recent first, split in pages of RPAGE_N by year. */
 static void rlist_build(App *a, RList *R)
@@ -4771,21 +4773,13 @@ static void rpage_item_pos(int i, int *x, int *y)
     *y = r.y;
 }
 
-static void grid_book_draw(App *a, const LibEntry *e, const char *cap, int x, int y, int focus);
+static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int focus);
 
 static void rpage_draw_item(App *a, const RList *R, const RPage *pg, int i, int focus)
 {
-    LibEntry *e = R->b[pg->start + i];
     int x, y;
-    char cap[24] = "";
     rpage_item_pos(i, &x, &y);
-    if (finished_prec(a, e) >= 3 && e->last_read > 0) { /* the small line under the title: the day it was finished */
-        time_t t = (time_t)e->last_read;
-        struct tm tm;
-        localtime_r(&t, &tm);
-        snprintf(cap, sizeof cap, "%d %s", tm.tm_mday, MONTHS_SHORT[tm.tm_mon]);
-    }
-    grid_book_draw(a, e, cap, x, y, focus);
+    grid_book_draw(a, R->b[pg->start + i], x, y, focus);
 }
 
 static void rpage_draw(App *a, const RList *R, int p, int sel)
@@ -4817,6 +4811,10 @@ static void rpage_draw(App *a, const RList *R, int p, int sel)
             snprintf(r, sizeof r, "↓ %d", R->pg[p + 1].year);
     }
     font_draw_text(c, FACE_MONO, 12, 32, ui_baseline(FACE_MONO, 12, 776, 15), l, G_GRAFITE, 0);
+    char ind[16]; /* "1/3": the part of the year, only when the year has more than one page */
+    page_indicator(pg->part, pg->parts, ind, sizeof ind);
+    if (*ind)
+        font_draw_text(c, FACE_MONO, 12, (a->W - font_text_width(FACE_MONO, 12, ind)) / 2, ui_baseline(FACE_MONO, 12, 776, 15), ind, G_GRAFITE, 0);
     if (*r) {
         int w = font_text_width(FACE_MONO, 12, r);
         font_draw_text(c, FACE_MONO, 12, 568 - w, ui_baseline(FACE_MONO, 12, 776, 15), r, G_GRAFITE, 0);
@@ -4825,7 +4823,7 @@ static void rpage_draw(App *a, const RList *R, int p, int sel)
     home_header(a, NULL);
 }
 
-/* The page of a year, 4 x 2. -1 back to the desk, or GO_*. Down from the last row: the year before. */
+/* The page of a year, 4 x 3. -1 back to the desk, or GO_*. Down from the last row: the year before. */
 /* Panel of a book in Libri letti (Figma 172:4219): "Apri il libro", day, month, year of the finish date, "Salva la data".
  * Up/down move between rows, left/right change the value, centre acts, back closes.
  * Returns 0 closed, 1 date saved, 2 open the book. */
@@ -4955,18 +4953,15 @@ static int read_run(App *a, int p)
                 sel = col < R.pg[np].n ? col : R.pg[np].n - 1;
             }
             break;
-        case K_NEXT:
-            if (p + 1 < R.np) {
-                np = p + 1;
+        case K_NEXT: /* the page keys on the sides of the Kindle 4 (no touch): next and previous page */
+        case K_PREV: {
+            int q = page_move(p, R.np, page_step(k));
+            if (q != p) {
+                np = q;
                 sel = 0;
             }
             break;
-        case K_PREV:
-            if (p > 0) {
-                np = p - 1;
-                sel = 0;
-            }
-            break;
+        }
         case K_SELECT: {
             LibEntry *e = R.b[pg->start + sel];
             int r = date_edit(a, e);
@@ -5213,8 +5208,6 @@ static void layout_shelf(App *a, SLayout *L)
     free(b);
 }
 
-static int w_title(const char *t) { return font_text_width(FACE_SANS, 14, t); }
-
 /* Libreria: copertina disegnata a risoluzione piena, che riempie tutta la cella (x, y): stessa altezza per tutte,
  * nessun margine; bordino grigio attorno. */
 static void grid_cover(App *a, const LibEntry *e, int x, int y)
@@ -5226,8 +5219,8 @@ static void grid_cover(App *a, const LibEntry *e, int x, int y)
 
 /* Il componente di griglia (un'unica copia, usata da Libreria e Letti): la cella di un libro in (x, y). Copertina
  * disegnata che riempie la cella, bordino grigio, spunta se è nello storico dei finiti, cornice (nera se
- * selezionato, tratteggiata se non è sul Kindle), titolo sotto su 2 righe e la riga piccola cap; testi nero puro. */
-static void grid_book_draw(App *a, const LibEntry *e, const char *cap, int x, int y, int focus)
+ * selezionato, tratteggiata se non è sul Kindle), sotto l'autore e le pagine (se note); testi nero puro. */
+static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int focus)
 {
     Canvas *c = &a->cv;
     canvas_fill(c, x - 2, y - 2, GRID_W + 4, GRID_H + GRID_CAP + 6, G_CARTA);
@@ -5244,12 +5237,12 @@ static void grid_book_draw(App *a, const LibEntry *e, const char *cap, int x, in
         canvas_frame(c, x, y, GRID_W, GRID_H, 3, G_NERO);
     else if (is_ghost(e))
         dashed2(c, x, y, GRID_W, GRID_H, G_NERO);
-    char l1[160], l2[160];
-    int n = text_two_lines(GRID_W + 4, w_title, e->title ? e->title : "", l1, l2, sizeof l1);
-    for (int k = 0; k < n; k++)
-        font_draw_text(c, FACE_SANS, 14, x, ui_baseline(FACE_SANS, 14, y + GRID_H + 6 + k * 17, 17), k ? l2 : l1, G_NERO_PURO, GRID_W + 8);
-    if (cap && cap[0])
-        font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6 + n * 17, 15), cap, G_NERO_PURO, GRID_W + 8);
+    char l1[160], l2[160]; /* under the cover only the author and, if known, "N pagine": never the title */
+    grid_caption(e->author, e->book_pages, l1, l2, sizeof l1);
+    if (l1[0])
+        font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6, 15), l1, G_NERO_PURO, GRID_W + 8);
+    if (l2[0])
+        font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6 + 16, 15), l2, G_NERO_PURO, GRID_W + 8);
 }
 
 static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
@@ -5270,7 +5263,7 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         return;
     }
     if (!it->coll && it->e) {
-        grid_book_draw(a, it->e, it->cap, x, yy, focus);
+        grid_book_draw(a, it->e, x, yy, focus);
         return;
     }
     canvas_fill(c, x - 2, yy - 2, GRID_W + 4, GRID_H + GRID_CAP + 6, G_CARTA);

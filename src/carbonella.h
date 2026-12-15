@@ -206,6 +206,9 @@ void ui_group_label(Canvas *c, int x, float top, const char *label);
 int ui_text_block(Canvas *c, Face f, int size, float lh, int x, float top, int w, int max_lines, const char *s,
                   uint8_t ink, int count_only);
 int cover_model_for(const char *title, const char *author, const char *publisher); /* 0..5 */
+float cover_title_px(int model); /* body of the title on the 600 x 800 model */
+/* lines the title takes in the model (px 0 = the current body); *cut = 1 if it needs more than the model allows ("…") */
+int cover_title_lines(int model, float px, const char *title, int *cut);
 void cover_describe(const char *title, const char *author, const char *publisher, char *out, size_t n);
 void cover_draw(Canvas *c, float x, float y, float w, float h, const char *title, const char *author,
                 const char *publisher, float border);
@@ -224,9 +227,19 @@ int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, c
 #define GRID_GAP 16
 #define GRID_W ((536 - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS)
 #define GRID_H ((GRID_W * 4 + 2) / 3)
-#define GRID_CAP 58 /* sotto la copertina: titolo (2 righe) e riga piccola */
-#define GRID_PITCH (GRID_H + GRID_CAP + 10)
+#define GRID_CAP 38 /* sotto la copertina: due righe piccole, autore e pagine */
+#define GRID_PITCH (GRID_H + GRID_CAP + 8)
+#define GRID_READ_ROWS 3 /* Libri letti: 4 colonne x 3 righe per pagina */
+#define GRID_READ_PER_PAGE (GRID_COLS * GRID_READ_ROWS)
 #define GRID_STEP (GRID_W + GRID_GAP)
+/* Sotto la copertina: l1 = autore, l2 = "N pagine" se le pagine si conoscono (mai il titolo, mai dati inventati). */
+void grid_caption(const char *author, int pages, char *l1, char *l2, size_t n);
+/* Pagine di una lista (Libri letti): quante, il passo del tasto di pagina (+1 avanti, -1 indietro, 0 altri tasti),
+ * la pagina dopo il passo (senza uscire dai limiti), e l'indicatore "1/3" (vuoto se la pagina è una sola). */
+int page_count(int n, int per_page);
+int page_step(Key k);
+int page_move(int page, int pages, int step);
+void page_indicator(int page1, int pages, char *out, size_t n);
 Rect grid_cell_rect(int i, int y0); /* la cella i (da 0, per righe di GRID_COLS) con la prima riga a y0 */
 Rect cover_cell_rect(int x, int y); /* dove si disegna la copertina nella cella (x, y): la cella intera */
 /* Disegna la copertina nel riquadro (x, y, w, h): intera, in proporzione, centrata; in *out il rettangolo usato. */
@@ -361,7 +374,8 @@ typedef struct {
     int desk;              /* "Scrivania" (books in evidence on the Home): 1..DESK_MAX = its place, 0 = no */
     int rating2;           /* rating in half stars 0..10 (7 = 3.5 stars), 0 = none: dati/voti.tsv, else storico*2 */
     int finished_hist;     /* 1 = the history lists it (exact title key): the tick on the cover */
-    int edited;            /* 1 = title and/or author come from dati/metadati.tsv, not from the EPUB */
+    int edited;            /* 1 = title, author and/or pages come from dati/metadati.tsv, not from the EPUB */
+    int book_pages;        /* pages of the paper edition for the line under the cover: metadati.tsv, else pagine.tsv, 0 = unknown */
     char *epub_title, *epub_author; /* the EPUB's own, set by metadata_apply(): voti/scrivania lines saved under them still match */
 } LibEntry;
 
@@ -421,14 +435,15 @@ static inline int rating_step(int r2, int dir)
     r2 += dir > 0 ? 1 : -1;
     return r2 < 0 ? 0 : r2 > 10 ? 10 : r2;
 }
-/* dati/metadati.tsv (percorso, titolo, autore): title and author corrected on the Kindle, they win over the
+/* dati/pagine.tsv (percorso, pagine, fonte; from strumenti/pagine.py) gives book_pages; dati/metadati.tsv (percorso, titolo,
+ * autore, pagine; the 4th column is optional, empty = pagine.tsv or none): title, author and pages corrected on the Kindle, they win over the
  * EPUB's (an empty field keeps the EPUB's). Never edits the EPUB. The file only grows: the last line of a book
- * wins and a line with both fields empty is "Ripristina". A dated copy (metadati.tsv.AAAAMMGG.bak) is made
+ * wins and a line with all fields empty is "Ripristina" (the pages too). A dated copy (metadati.tsv.AAAAMMGG.bak) is made
  * before the first write of the day. metadata_apply() runs inside library_scan(). */
-void metadata_apply(Library *lib, const char *data_dir);
-int metadata_set(const char *data_dir, const char *path, const char *title, const char *author);
+void metadata_apply(Library *lib, const char *data_dir); /* also reads pagine.tsv */
+int metadata_set(const char *data_dir, const char *path, const char *title, const char *author, int pages);
 /* metadata_set, then the list takes the new title/author at once; on failure nothing changes. */
-int library_metadata_set(Library *lib, const char *data_dir, const char *path, const char *title, const char *author);
+int library_metadata_set(Library *lib, const char *data_dir, const char *path, const char *title, const char *author, int pages);
 /* "Pagine del cartaceo": saves the paper pages typed by hand in dati/pagine_carta.tsv (0 = remove). */
 int print_pages_set(const char *data_dir, LibEntry *e, int pages);
 void library_save_positions(const Library *lib, const char *data_dir);

@@ -95,7 +95,7 @@ test: build/test-voti build/test-tema build/test-copertine build/test-copertine-
 	./build/test-griglia
 	sh strumenti/prova/test-griglia.sh
 	./build/test-barra
-	python3 -m unittest tests.test_copertine_kindle
+	python3 -m unittest tests.test_copertine_kindle tests.test_pagine
 	sh strumenti/prova/test-nome.sh
 
 # A quick tour with the books of the Figma Home: grid, Home menu (new collection with the on-screen

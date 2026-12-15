@@ -111,6 +111,32 @@ void cover_fit(int bw, int bh, int sw, int sh, int *w, int *h)
     }
 }
 
+void grid_caption(const char *author, int pages, char *l1, char *l2, size_t n)
+{
+    l1[0] = l2[0] = 0;
+    if (author && *author)
+        snprintf(l1, n, "%s", author);
+    if (pages > 0)
+        snprintf(l1[0] ? l2 : l1, n, pages == 1 ? "1 pagina" : "%d pagine", pages);
+}
+
+int page_count(int n, int per_page) { return n <= 0 ? 0 : (n + per_page - 1) / per_page; }
+
+int page_step(Key k) { return k == K_NEXT ? 1 : k == K_PREV ? -1 : 0; }
+
+int page_move(int page, int pages, int step)
+{
+    int p = page + step;
+    return p < 0 || p >= pages ? page : p;
+}
+
+void page_indicator(int page1, int pages, char *out, size_t n)
+{
+    out[0] = 0;
+    if (pages > 1)
+        snprintf(out, n, "%d/%d", page1, pages);
+}
+
 /* La copertina disegnata (600 x 800) scalata per intero nella cella della griglia, centrata: è la cella intera. */
 Rect cover_cell_rect(int x, int y)
 {

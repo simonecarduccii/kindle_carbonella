@@ -43,6 +43,20 @@ int main(void)
                 vuoti += k.px[y * GRID_W + x] == 77;
         CHECK(vuoti == 0, "%d pixel della cella non coperti", vuoti);
     }
+    /* titolo più grande (+10..15%) sulle sei copertine, ancora tutto dentro e a capo come prima */
+    static const float VECCHIO[6] = { 56, 60, 46, 48, 52, 48 }; /* corpo del titolo prima, nel modello 600 x 800 */
+    static const char *TITOLI[] = { "Dune", "Il nome della rosa", "Cent'anni di solitudine", "La nuova Atlantide",
+                                    "Benevolenza cosmica", "Tutti i racconti", "Pensieri" };
+    for (int m = 0; m < 6; m++) {
+        float px = cover_title_px(m);
+        CHECK(px >= VECCHIO[m] * 1.10f && px <= VECCHIO[m] * 1.15f, "%s: titolo %.0f px invece di +10..15%% su %.0f", EDITORE[m], px, VECCHIO[m]);
+        for (unsigned t = 0; t < sizeof TITOLI / sizeof *TITOLI; t++) {
+            int cut_old, cut_new;
+            int l_old = cover_title_lines(m, VECCHIO[m], TITOLI[t], &cut_old), l_new = cover_title_lines(m, 0, TITOLI[t], &cut_new);
+            CHECK(!cut_new || cut_old, "%s: '%s' ora è tagliato con '…'", EDITORE[m], TITOLI[t]);
+            CHECK(l_new >= l_old && l_new <= l_old + 1, "%s: '%s' va a capo su %d righe invece di %d", EDITORE[m], TITOLI[t], l_new, l_old);
+        }
+    }
     Canvas c;
     canvas_init(&c, 162, 216);
     for (int m = 0; m < 6; m++) {

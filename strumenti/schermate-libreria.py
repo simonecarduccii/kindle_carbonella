@@ -64,6 +64,8 @@ if __name__ == "__main__":
         ("libreria-menu", 30, "S,U,M,W", "", ()),
         ("libreria-consigli", 30, "S,U,M,D,S,W", "", ()),
         ("libreria-cartacea", 30, "S,U,M,S,W", "", ()),
+        ("impostazioni-pagina-1", 5, "M,U,S,W", "", ()),
+        ("impostazioni-pagina-2", 5, "M,U,S,N,W", "", ()),
         ("libreria-senza-letti", 30, "S,U,M,D,D,S,B,W", "", tuple(range(0, 30, 3))),
     ]:
         scatta(nome, n, tasti, prefs, finiti, out, 3 if nome == "ricerca-risultati" else 2)

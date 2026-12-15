@@ -128,6 +128,7 @@ test: build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/te
 	./build/test-griglia
 	./build/test-pagine12
 	sh strumenti/prova/test-pagine12.sh
+	sh strumenti/prova/test-barra-pagine.sh
 	sh strumenti/prova/test-griglia.sh
 	sh strumenti/prova/test-consigli.sh
 	./build/test-autori

@@ -35,18 +35,18 @@ int main(void)
     Rect c = cover_cell_rect(10, 20);
     CHECK(c.x == 10 && c.y == 20 && c.w == GRID_W && c.h == GRID_H, "copertina %d,%d %dx%d", c.x, c.y, c.w, c.h);
     /* sotto la copertina: solo l'autore e, se si conoscono, le pagine; mai il titolo, mai dati inventati */
-    char l1[64], l2[64];
-    grid_caption("Italo Calvino", 0, l1, l2, sizeof l1);
+    char l1[64], l2[64], l3[16];
+    grid_caption("Italo Calvino", 0, 0, l1, l2, l3, sizeof l1);
     CHECK(!strcmp(l1, "Italo Calvino") && !l2[0], "solo autore: '%s' | '%s'", l1, l2);
-    grid_caption("Italo Calvino", 312, l1, l2, sizeof l1);
+    grid_caption("Italo Calvino", 312, 0, l1, l2, l3, sizeof l1);
     CHECK(!strcmp(l1, "Italo Calvino") && !strcmp(l2, "312 pagine"), "autore e pagine: '%s' | '%s'", l1, l2);
-    grid_caption("Italo Calvino", 1, l1, l2, sizeof l1);
+    grid_caption("Italo Calvino", 1, 0, l1, l2, l3, sizeof l1);
     CHECK(!strcmp(l2, "1 pagina"), "una pagina: '%s'", l2);
-    grid_caption("Italo Calvino", -5, l1, l2, sizeof l1);
+    grid_caption("Italo Calvino", -5, 0, l1, l2, l3, sizeof l1);
     CHECK(!l2[0], "pagine negative: '%s'", l2);
-    grid_caption("", 200, l1, l2, sizeof l1);
+    grid_caption("", 200, 0, l1, l2, l3, sizeof l1);
     CHECK(!strcmp(l1, "200 pagine") && !l2[0], "senza autore: '%s' | '%s'", l1, l2);
-    grid_caption(NULL, 0, l1, l2, sizeof l1);
+    grid_caption(NULL, 0, 0, l1, l2, l3, sizeof l1);
     CHECK(!l1[0] && !l2[0], "niente: '%s' | '%s'", l1, l2);
     /* Libri letti: 4 colonne x 3 righe = 12 libri per pagina, tutte le righe dentro lo schermo, sopra la riga dei tasti (776) */
     CHECK(GRID_READ_PER_PAGE == 12, "libri per pagina: %d", GRID_READ_PER_PAGE);
@@ -68,6 +68,18 @@ int main(void)
     CHECK(!ind[0], "una sola pagina: nessun indicatore ('%s')", ind);
     page_indicator(1, 0, ind, sizeof ind);
     CHECK(!ind[0], "nessuna pagina: nessun indicatore ('%s')", ind);
+    /* Scrivania: sotto l'autore a sinistra le pagine e a destra la percentuale letta (colonna 4 di posizioni.tsv);
+     * se il dato manca (-1) o è 0 non si mostra niente, mai "0%" */
+    grid_caption("Italo Calvino", 312, 42, l1, l2, l3, sizeof l1);
+    CHECK(!strcmp(l1, "Italo Calvino") && !strcmp(l2, "312 pagine") && !strcmp(l3, "42%"), "scrivania: '%s' | '%s' | '%s'", l1, l2, l3);
+    grid_caption("Italo Calvino", 312, -1, l1, l2, l3, sizeof l1);
+    CHECK(!l3[0], "percentuale mancante: '%s'", l3);
+    grid_caption("Italo Calvino", 312, 0, l1, l2, l3, sizeof l1);
+    CHECK(!l3[0], "percentuale 0: '%s'", l3);
+    grid_caption("Italo Calvino", 0, 100, l1, l2, l3, sizeof l1);
+    CHECK(!l2[0] && !strcmp(l3, "100%"), "solo percentuale: '%s' | '%s'", l2, l3);
+    grid_caption("Italo Calvino", 0, 101, l1, l2, l3, sizeof l1);
+    CHECK(!l3[0], "percentuale oltre 100: '%s'", l3);
     /* due toni sotto la copertina: autore nero puro (0 sullo schermo), pagine il grigio scuro già usato (G_GRAFITE) */
     CHECK(GRID_INK_AUTHOR == G_NERO_PURO && tema_rgb(GRID_INK_AUTHOR) == 0, "autore: inchiostro %d, schermo %d", GRID_INK_AUTHOR,
           tema_rgb(GRID_INK_AUTHOR));

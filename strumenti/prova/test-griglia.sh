@@ -18,5 +18,10 @@ body=$(awk '/^static void grid_book_draw\(.*\)$/{n++} n==1&&/^}/{exit} n==1' $f)
 echo "$body" | grep 'l1, ' | grep -q 'GRID_INK_AUTHOR' || { echo "FALLITO: l'autore non usa GRID_INK_AUTHOR"; fail=1; }
 echo "$body" | grep 'l2, ' | grep -q 'GRID_INK_PAGES' || { echo "FALLITO: le pagine non usano GRID_INK_PAGES"; fail=1; }
 echo "$body" | grep 'font_draw_text' | grep -q 'G_NERO_PURO\|G_CENERE\|G_NERO\b' && { echo "FALLITO: testo con un colore fuori dai due toni"; fail=1; }
+# la Scrivania usa la stessa cella: layout_home con sl_small, nessuna cella grande (G_CW) e la percentuale solo da lì
+home=$(awk '/^static void layout_home\(/{n=1} n&&/^}/{exit} n' $f)
+echo "$home" | grep -q 'sl_small(' || { echo "FALLITO: layout_home non usa la cella della griglia (sl_small)"; fail=1; }
+echo "$home" | grep -q 'G_CW\|G_CH\|G_FRAME_H' && { echo "FALLITO: layout_home usa ancora la cella grande"; fail=1; }
+grep -q 'grid_book_draw(a, it->e, x, yy, focus, g_desk)' $f || { echo "FALLITO: la percentuale non passa dal componente con g_desk"; fail=1; }
 [ $fail = 0 ] && echo "test-griglia.sh: ok"
 exit $fail

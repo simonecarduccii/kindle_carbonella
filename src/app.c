@@ -4557,6 +4557,7 @@ typedef struct {
     char cap[48];
     int mini;           /* 98 x 131 cover of Libri letti (Figma 152:3785, 2 Dec) */
     int coll;           /* 1 collection (name in big.name), 2 "Aggiungi", 3 paper book (index in big.count), 4/5 section tabs */
+    int binder;         /* 1 = the "Libreria" binder of the desk (drawn as a collection cell) */
     int reveal;         /* the screen scrolls to show this y with the item (its heading) */
 } SItem;
 
@@ -4576,6 +4577,7 @@ typedef struct {
 
 /* Colonne della Libreria (v. docs/prova-kindle.md): larghezza 536 con 16 di spazio, copertina 3:4 */
 static int g_shelf; /* 1 mentre si disegna la Libreria: i suoi testi sono nero puro */
+static int g_desk;  /* 1 mentre si disegna la Scrivania: sotto la copertina anche la percentuale letta */
 #define TX(ink) (g_shelf ? G_NERO_PURO : (ink))
 static int moves_pages; /* page changes of the scrolling screens, for the cleaning flash */
 static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus);
@@ -4773,13 +4775,13 @@ static void rpage_item_pos(int i, int *x, int *y)
     *y = r.y;
 }
 
-static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int focus);
+static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int focus, int show_percent);
 
 static void rpage_draw_item(App *a, const RList *R, const RPage *pg, int i, int focus)
 {
     int x, y;
     rpage_item_pos(i, &x, &y);
-    grid_book_draw(a, R->b[pg->start + i], x, y, focus);
+    grid_book_draw(a, R->b[pg->start + i], x, y, focus, 0);
 }
 
 static void rpage_draw(App *a, const RList *R, int p, int sel)
@@ -5084,25 +5086,24 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
     for (int i = 0; i < a->lib.n; i++)
         shelf += !hidden_from_shelves(a, &a->lib.e[i]);
     *nbooks = shelf;
+    /* the same cell of the Libreria (4 columns): the "Libreria" binder first, then the books chosen */
     for (int k = 0; k < nd + 1; k++) {
-        SItem *i = sl_item(L);
-        i->x = G_X0 + (k % 3) * (G_CW + G_GX);
-        i->y = G_Y0 + (k / 3) * (G_CH + G_GY);
-        i->w = (int)lrintf(G_CW);
-        i->h = (int)lrintf(G_FRAME_H);
+        float y = G_Y0 + (k / GRID_COLS) * GRID_PITCH;
+        char cnt[32];
+        snprintf(cnt, sizeof cnt, "Libreria · %d", shelf);
+        sl_small(L, k ? d[k - 1] : NULL, k % GRID_COLS, y, "", 0);
+        SItem *i = &L->it[L->n - 1];
         if (k == 0) {
-            i->big = (Cell){ .kind = CELL_FOLDER, .count = shelf };
+            i->coll = 1;
+            i->binder = 1;
             snprintf(i->big.name, sizeof i->big.name, "Libreria");
-        } else {
-            i->big = (Cell){ .kind = CELL_BOOK, .e = d[k - 1] };
-            i->e = d[k - 1];
+            snprintf(i->cap, sizeof i->cap, "%s", cnt);
         }
-        i->reveal = 0;
     }
-    int rows = (nd + 1 + 2) / 3;
+    int rows = (nd + 1 + GRID_COLS - 1) / GRID_COLS;
     if (rows < 2)
         rows = 2; /* "Libri letti" stays at the bottom, the middle stays empty */
-    layout_read(a, L, G_Y0 + rows * (G_CH + G_GY) + 12 + 7);
+    layout_read(a, L, G_Y0 + rows * GRID_PITCH + 12 + 7);
 }
 
 /* The two sections of the Libreria (Figma 152:3853, 154:4034, 154:4137): "Sezioni" row under the title. */
@@ -5220,7 +5221,7 @@ static void grid_cover(App *a, const LibEntry *e, int x, int y)
 /* Il componente di griglia (un'unica copia, usata da Libreria e Letti): la cella di un libro in (x, y). Copertina
  * disegnata che riempie la cella, bordino grigio, spunta se è nello storico dei finiti, cornice (nera se
  * selezionato, tratteggiata se non è sul Kindle), sotto l'autore (nero puro) e le pagine (se note, grigio scuro). */
-static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int focus)
+static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int focus, int show_percent)
 {
     Canvas *c = &a->cv;
     canvas_fill(c, x - 2, y - 2, GRID_W + 4, GRID_H + GRID_CAP + 6, G_CARTA);
@@ -5237,12 +5238,14 @@ static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int focus)
         canvas_frame(c, x, y, GRID_W, GRID_H, 3, G_NERO);
     else if (is_ghost(e))
         dashed2(c, x, y, GRID_W, GRID_H, G_NERO);
-    char l1[160], l2[160]; /* under the cover only the author and, if known, "N pagine": never the title */
-    grid_caption(e->author, e->book_pages, l1, l2, sizeof l1);
+    char l1[160], l2[160], l3[16]; /* under the cover the author and, if known, "N pagine" (and the % read on the desk) */
+    grid_caption(e->author, e->book_pages, show_percent ? e->percent : 0, l1, l2, l3, sizeof l1);
     if (l1[0])
         font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6, 15), l1, GRID_INK_AUTHOR, GRID_W + 8);
     if (l2[0])
         font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6 + 16, 15), l2, GRID_INK_PAGES, GRID_W + 8);
+    if (l3[0]) /* the % read, on the right of the second line, same grey as the pages */
+        font_draw_text(c, FACE_SANS, 12, x + GRID_W - font_text_width(FACE_SANS, 12, l3), ui_baseline(FACE_SANS, 12, y + GRID_H + 6 + 16, 15), l3, GRID_INK_PAGES, 0);
 }
 
 static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
@@ -5263,7 +5266,7 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         return;
     }
     if (!it->coll && it->e) {
-        grid_book_draw(a, it->e, x, yy, focus);
+        grid_book_draw(a, it->e, x, yy, focus, g_desk);
         return;
     }
     canvas_fill(c, x - 2, yy - 2, GRID_W + 4, GRID_H + GRID_CAP + 6, G_CARTA);
@@ -5409,6 +5412,7 @@ static int shelf_run(App *a, int home, LibEntry *focus)
     if (!home)
         g_sect = 0;
     g_shelf = !home;
+    g_desk = home;
     for (;;) {
         if (mode_changed) {
             LibEntry *keep = focus;
@@ -5512,7 +5516,7 @@ static int shelf_run(App *a, int home, LibEntry *focus)
                 mode_changed = 1;
                 continue;
             }
-            if (!it->small && !it->e) { /* the "Libreria" binder */
+            if (it->binder || (!it->small && !it->e)) { /* the "Libreria" binder */
                 int r = shelf_run(a, 0, NULL);
                 if (r != -1) {
                     result = r;
@@ -5628,6 +5632,7 @@ static int shelf_run(App *a, int home, LibEntry *focus)
     }
 out:
     g_shelf = 0;
+    g_desk = 0;
     sl_free(&L);
     return result;
 }

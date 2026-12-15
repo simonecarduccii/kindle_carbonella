@@ -111,9 +111,11 @@ void cover_fit(int bw, int bh, int sw, int sh, int *w, int *h)
     }
 }
 
-void grid_caption(const char *author, int pages, char *l1, char *l2, size_t n)
+void grid_caption(const char *author, int pages, int percent, char *l1, char *l2, char *l3, size_t n)
 {
-    l1[0] = l2[0] = 0;
+    l1[0] = l2[0] = l3[0] = 0;
+    if (percent > 0 && percent <= 100)
+        snprintf(l3, n, "%d%%", percent);
     if (author && *author)
         snprintf(l1, n, "%s", author);
     if (pages > 0)

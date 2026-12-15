@@ -32,8 +32,8 @@ int main(void)
     if (font_text_width(FACE_SANS, 14, "Dune") > 0) { /* font caricati */
         int nt = (int)(sizeof LUNGHI / sizeof *LUNGHI);
         { /* sotto la copertina solo autore e pagine, una riga ciascuna: nessuna "N pagine" più larga della cella */
-            char l1[64], l2[64];
-            grid_caption("Italo Calvino", 99999, l1, l2, sizeof l1);
+            char l1[64], l2[64], l3[16];
+            grid_caption("Italo Calvino", 99999, 100, l1, l2, l3, sizeof l1);
             CHECK(font_text_width(FACE_SANS, 12, l2) <= GRID_W, "'%s' è più larga della cella (%d)", l2, font_text_width(FACE_SANS, 12, l2));
             int larghi = 0;
             for (int i = 0; i < nt; i++)

@@ -236,8 +236,9 @@ int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, c
 #define GRID_READ_ROWS 3 /* Libri letti: 4 colonne x 3 righe per pagina */
 #define GRID_READ_PER_PAGE (GRID_COLS * GRID_READ_ROWS)
 #define GRID_STEP (GRID_W + GRID_GAP)
-/* Sotto la copertina: l1 = autore, l2 = "N pagine" se le pagine si conoscono (mai il titolo, mai dati inventati). */
-void grid_caption(const char *author, int pages, char *l1, char *l2, size_t n);
+/* Sotto la copertina: l1 = autore, l2 = "N pagine" se le pagine si conoscono, l3 = "N%" letto (1..100, da posizioni.tsv;
+ * -1 = manca, 0 = niente: vuoto, mai "0%"). Mai il titolo, mai dati inventati. */
+void grid_caption(const char *author, int pages, int percent, char *l1, char *l2, char *l3, size_t n);
 /* Pagine di una lista (Libri letti): quante, il passo del tasto di pagina (+1 avanti, -1 indietro, 0 altri tasti),
  * la pagina dopo il passo (senza uscire dai limiti), e l'indicatore "1/3" (vuoto se la pagina è una sola). */
 int page_count(int n, int per_page);

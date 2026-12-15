@@ -13,7 +13,7 @@ con '.'); altrimenti "h" + FNV-1a a 64 bit del percorso intero della libreria, 1
 Brace (src/copertina.c, cover_id) calcola lo stesso id. Due libri con lo stesso nome in cartelle diverse
 si contendono il file: nei dati di Brace il nome è già unico per libro.
 
-Immagine: scala di grigi (Rec. 601), larghezza adattata e ritaglio/riempimento bianco in altezza,
+Immagine: scala di grigi (Rec. 601), scalata in proporzione per stare per intero nel riquadro (mai ritagliata), in basso a sinistra, bianco sopra e a destra,
 contrasto con percentili 2-98, gamma 0.8 (v**0.8, più chiaro nei mezzitoni).
 Dithering: Floyd-Steinberg sul grande (più grana fine, 240x320 ha spazio), Bayer 4x4 sulla miniatura
 (il giudizio precedente: Bayer regge meglio a 68x94, dove l'errore diffuso fa rumore).
@@ -74,14 +74,18 @@ def leggi_bmp(dati):
     return w, h, righe
 
 
-def adatta(righe, w, h, W, H):
-    """Porta l'immagine già scalata a larghezza W su W x H: ritaglio al centro o riempimento bianco."""
-    if h > H:
-        s = (h - H) // 2
-        return righe[s:s + H]
-    sopra = (H - h) // 2
-    bianco = [255] * W
-    return [bianco] * sopra + righe + [bianco] * (H - h - sopra)
+def dimensioni(w, h, W, H):
+    """Misure (w2, h2) dell'immagine w x h scalata in proporzione per stare per intero in W x H."""
+    if w * H <= h * W:
+        return max(1, min(W, round(w * H / h))), H
+    return W, max(1, min(H, round(h * W / w)))
+
+
+def adatta(grigi, W, H):
+    """Immagine (già scalata, non più grande di W x H) in basso a sinistra su W x H; il resto è bianco (1.0)."""
+    h = len(grigi)
+    righe = [r + [1.0] * (W - len(r)) for r in grigi]
+    return [[1.0] * W for _ in range(H - h)] + righe
 
 
 def contrasto(righe):
@@ -118,14 +122,19 @@ def impacchetta(livelli):
 def da_bmp(dati_bmp, size, metodo):
     W, H = size
     w, h, righe = leggi_bmp(dati_bmp)
-    if w != W:
-        raise ValueError("larghezza %d invece di %d" % (w, W))
-    return impacchetta(dither(contrasto(adatta(righe, w, h, W, H)), metodo))
+    if w > W or h > H:
+        raise ValueError("%dx%d non sta in %dx%d" % (w, h, W, H))
+    return impacchetta(dither(adatta(contrasto(righe), W, H), metodo))
 
 
-def sips_bmp(immagine, larghezza, tmp):
-    out = tmp / ("o%d.bmp" % larghezza)
-    subprocess.run(["sips", "-s", "format", "bmp", "--resampleWidth", str(larghezza), str(immagine), "--out", str(out)],
+def sips_bmp(immagine, size, tmp):
+    """Scala la copertina per intero dentro size (proporzioni conservate): BMP al più grande possibile."""
+    info = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(immagine)],
+                          check=True, capture_output=True, text=True).stdout.split()
+    w, h = int(info[info.index("pixelWidth:") + 1]), int(info[info.index("pixelHeight:") + 1])
+    tw, th = dimensioni(w, h, *size)
+    out = tmp / ("o%d.bmp" % size[0])
+    subprocess.run(["sips", "-s", "format", "bmp", "--resampleHeightWidth", str(th), str(tw), str(immagine), "--out", str(out)],
                    check=True, capture_output=True)
     return out.read_bytes()
 
@@ -153,7 +162,7 @@ def main():
             try:
                 id_ = id_copertina(percorso)
                 for size, metodo, ext in ((GRANDE, "fs", "g4"), (MINI, "bayer", "m4")):
-                    (uscita / f"{id_}.{ext}").write_bytes(da_bmp(sips_bmp(img, size[0], tmp), size, metodo))
+                    (uscita / f"{id_}.{ext}").write_bytes(da_bmp(sips_bmp(img, size, tmp), size, metodo))
                 fatti += 1
             except (OSError, ValueError, subprocess.CalledProcessError):
                 mancanti += 1

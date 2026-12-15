@@ -5,7 +5,7 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 ## Non rilasciato
 
 **Libreria: titolo, autore e copertina intera (15 dicembre, non ancora installato)**
-- Nella griglia della Libreria sotto ogni copertina c'è il titolo (max 2 righe, tagliato con "...") e l'autore in piccolo; la copertina entra per intero nel riquadro fisso (mai ritagliata, in proporzione, in basso a sinistra) con un bordino grigio sottile. Colonne invariate; le righe sono più alte.
+- Nella griglia della Libreria sotto ogni copertina c'è il titolo (max 2 righe, tagliato con "...") e l'autore in piccolo; la copertina entra per intero nel riquadro fisso (mai ritagliata, in proporzione, in basso a sinistra) con un bordino grigio sottile. Colonne invariate; le righe sono più alte. Il generatore `strumenti/copertine_kindle.py` non ritaglia più: scala in proporzione e riempie di bianco sopra e a destra (rigenerare i file `.g4`/`.m4`).
 
 **Consigli nella Libreria, spunta sui libri finiti (15 dicembre, non ancora installato)**
 - "Consigli" non è più nel menu: è la prima sezione della Libreria Kindle (fino a 4 copertine da `dati/consigli.tsv`, solo libri già sul Kindle e non letti). I libri dello storico hanno una spunta nell'angolo della copertina (titolo uguale dopo aver tolto maiuscole, punteggiatura, accenti e sottotitolo).

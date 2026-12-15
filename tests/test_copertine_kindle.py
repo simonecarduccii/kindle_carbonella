@@ -35,6 +35,28 @@ class T(unittest.TestCase):
         dati = ck.da_bmp(bmp24(W, 40, lambda x, y: 0 if x < W // 2 else 255), ck.MINI, "bayer")
         self.assertEqual(len(dati), W // 2 * H)
         self.assertEqual(dati[0], 0xFF)  # riga di riempimento in alto: bianca
+        self.assertEqual(dati[-W // 2] >> 4, 0)  # ultima riga: l'immagine, a sinistra
+
+    def test_molto_alta_e_molto_larga_niente_taglio(self):
+        W, H = ck.GRANDE
+        for w, h in ((100, 1000), (1000, 100), (600, 800), (50, 5000), (5000, 50)):
+            w2, h2 = ck.dimensioni(w, h, W, H)
+            self.assertTrue(w2 <= W and h2 <= H and (w2 == W or h2 == H), (w, h, w2, h2))
+            self.assertLessEqual(abs(w2 * h - h2 * w), (w + h) / 2)  # proporzioni, a meno di mezzo pixel
+        # alta (già scalata 30 x 320): tutte le colonne dell'immagine, a sinistra, destra bianca
+        w2, h2 = ck.dimensioni(100, 1000, W, H)
+        self.assertEqual((w2, h2), (32, 320))
+        dati = ck.da_bmp(bmp24(w2, h2, lambda x, y: 0), ck.GRANDE, "bayer")
+        riga = [b for p in dati[:W // 2] for b in (p >> 4, p & 15)]
+        self.assertEqual(riga[:w2], [0] * w2)   # nessuna colonna persa
+        self.assertEqual(riga[w2:], [15] * (W - w2))
+        # larga (240 x 24): in basso, bianco sopra, tutte le righe dell'immagine
+        w2, h2 = ck.dimensioni(1000, 100, W, H)
+        self.assertEqual((w2, h2), (240, 24))
+        dati = ck.da_bmp(bmp24(w2, h2, lambda x, y: 0), ck.GRANDE, "bayer")
+        r = W // 2
+        self.assertTrue(all(b == 0xFF for b in dati[: r * (H - h2)]))
+        self.assertTrue(all(b == 0 for b in dati[r * (H - h2):]))
 
     def test_bmp_non_valido(self):
         with self.assertRaises(ValueError):

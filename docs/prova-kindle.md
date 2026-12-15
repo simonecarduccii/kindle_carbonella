@@ -52,3 +52,6 @@ Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Brace da KUA
 ## Libreria: titolo, autore, copertina intera (Brace, passo 2)
 - [ ] Libreria > Libreria Kindle: sotto ogni copertina il titolo (max 2 righe, "..." se lungo) e sotto l'autore in piccolo grigio; le colonne sono quelle di prima.
 - [ ] Ogni copertina è intera (nessun taglio), in proporzione, in basso a sinistra del riquadro, con un bordino grigio sottile visibile anche sulle copertine chiare.
+
+## Libreria: barra in basso e 3 colonne (Brace, passo 3)
+- [ ] Libreria > Libreria Kindle: 3 colonne di copertine. In basso una barra fissa col libro selezionato: titolo intero su più righe (nessun "..."), autore, stelle del voto e stato (Finito / In lettura / Da leggere). Muovendo la selezione la barra cambia, la griglia non finisce mai sotto di lei. Su una raccolta la barra mostra solo il nome.

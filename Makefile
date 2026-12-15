@@ -11,7 +11,7 @@
 #   make avvia      avvia Brace sul Kindle via SSH (come dal menu KUAL)
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
-#   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore)
+#   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore), barra della Libreria
 #   make clean
 #
 # Serve Zig come cross-compilatore (su Mac: brew install zig).
@@ -60,16 +60,22 @@ build/test-copertine: strumenti/prova/test-copertine.c src/copertina.c src/canva
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-copertine.c src/copertina.c src/canvas.c src/util.c -lm
 
+# Test host della barra della Libreria (titolo a capo, stato) e del confronto 3 / 4 colonne con i font veri.
+build/test-barra: strumenti/prova/test-barra.c src/copertina.c src/font.c src/canvas.c src/util.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-barra.c src/copertina.c src/font.c src/canvas.c src/util.c -lm
+
 # Test host dell'abbinamento titoli dello storico (spunta "finito"), con titoli finti.
 build/test-storico: strumenti/prova/test-storico.c src/library.c src/util.c src/epub.c $(HDR) $(MINIZ)
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-storico.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
 
-test: build/test-voti build/test-tema build/test-copertine build/test-storico
+test: build/test-voti build/test-tema build/test-copertine build/test-storico build/test-barra
 	./build/test-storico
 	./build/test-voti
 	./build/test-tema
 	./build/test-copertine
+	./build/test-barra
 	python3 -m unittest tests.test_copertine_kindle
 	sh strumenti/prova/test-nome.sh
 

@@ -4,6 +4,9 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 
 ## Non rilasciato
 
+**Libreria: barra del libro selezionato, 3 colonne (15 dicembre, non ancora installato)**
+- In basso nella Libreria Kindle una barra fissa mostra il libro selezionato: titolo intero (fino a 3 righe, mai tagliato), autore, voto a stelle e stato (Finito / In lettura / Da leggere). La griglia scorre sopra la barra, mai sotto. Le colonne passano da 4 a 3 (copertine più grandi, meno titoli tagliati).
+
 **Libreria: titolo, autore e copertina intera (15 dicembre, non ancora installato)**
 - Nella griglia della Libreria sotto ogni copertina c'è il titolo (max 2 righe, tagliato con "...") e l'autore in piccolo; la copertina entra per intero nel riquadro fisso (mai ritagliata, in proporzione, in basso a sinistra) con un bordino grigio sottile. Colonne invariate; le righe sono più alte. Il generatore `strumenti/copertine_kindle.py` non ritaglia più: scala in proporzione e riempie di bianco sopra e a destra (rigenerare i file `.g4`/`.m4`).
 

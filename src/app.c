@@ -4572,9 +4572,6 @@ typedef struct {
 } SLayout;
 
 /* Colonne della Libreria (v. docs/prova-kindle.md): larghezza 536 con 16 di spazio, copertina 3:4 */
-#define SHELF_COLS 3
-#define SM_W ((536 - (SHELF_COLS - 1) * 16) / SHELF_COLS)
-#define SM_H ((SM_W * 4 + 2) / 3)
 #define SM_CAP 58 /* sotto la copertina: titolo (2 righe) e autore */
 #define SM_PITCH (SM_H + SM_CAP + 10)
 #define SM_STEP (SM_W + 16)
@@ -5229,14 +5226,11 @@ static void layout_shelf(App *a, SLayout *L)
 
 static int w_title(const char *t) { return font_text_width(FACE_SANS, 14, t); }
 
-/* Libreria: copertina disegnata a risoluzione piena, alta quanto il riquadro (x, y, w, h), larga 3:4 come i modelli
- * (600 x 800), centrata nella cella e mai tagliata; bordino grigio attorno. Se la larghezza non basta si scala
- * per intero. */
-static void grid_cover(App *a, const LibEntry *e, int x, int y, int w, int h)
+/* Libreria: copertina disegnata a risoluzione piena, che riempie tutta la cella (x, y): stessa altezza per tutte,
+ * nessun margine; bordino grigio attorno. */
+static void grid_cover(App *a, const LibEntry *e, int x, int y)
 {
-    int cw, ch;
-    cover_fit(w, h, 600, 800, &cw, &ch);
-    Rect r = { x + (w - cw) / 2, y + (h - ch) / 2, cw, ch };
+    Rect r = cover_cell_rect(x, y);
     cover_draw(&a->cv, r.x, r.y, r.w, r.h, e->title, e->author, e->publisher, 0);
     canvas_frame(&a->cv, r.x, r.y, r.w, r.h, 1, G_SMOG);
 }
@@ -5279,7 +5273,7 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         folder_binders_sized(a, x + 4, yy + 4 + 1.5f, SM_W - 8, SM_H - 11);
         canvas_noclip(c);
     } else
-        grid_cover(a, it->e, x, yy + 4, SM_W, SM_H - 8); /* altezza fissa 216, larghezza 162 su 168 */
+        grid_cover(a, it->e, x, yy);
     if (!it->coll && it->e && it->e->finished_hist) { /* finished (storico.tsv): a small tick in the corner */
         int bx = x + SM_W - 4 - 22, by = yy + 4;
         canvas_fill(c, bx, by, 22, 22, G_CARTA);

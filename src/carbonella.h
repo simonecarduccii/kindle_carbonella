@@ -218,6 +218,11 @@ void cover_draw(Canvas *c, float x, float y, float w, float h, const char *title
 void cover_id(const char *path, char *out, size_t n);
 void cover_fit(int bw, int bh, int sw, int sh, int *w, int *h); /* scala per intero nel riquadro, mai ritagliata */
 int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, char *l2, size_t n); /* titolo su 2 righe, "..." */
+/* Cella della Libreria: 3 colonne, copertina 3:4 (168 x 224) come i modelli disegnati (600 x 800). */
+#define SHELF_COLS 3
+#define SM_W ((536 - (SHELF_COLS - 1) * 16) / SHELF_COLS)
+#define SM_H ((SM_W * 4 + 2) / 3)
+Rect cover_cell_rect(int x, int y); /* dove si disegna la copertina nella cella (x, y): la cella intera */
 /* Disegna la copertina nel riquadro (x, y, w, h): intera, in proporzione, centrata; in *out il rettangolo usato. */
 int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h, Rect *out);
 

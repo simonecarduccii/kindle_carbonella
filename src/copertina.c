@@ -111,6 +111,14 @@ void cover_fit(int bw, int bh, int sw, int sh, int *w, int *h)
     }
 }
 
+/* La copertina disegnata (600 x 800) scalata per intero nella cella della Libreria, centrata: 168 x 224 = la cella. */
+Rect cover_cell_rect(int x, int y)
+{
+    int w, h;
+    cover_fit(SM_W, SM_H, 600, 800, &w, &h);
+    return (Rect){ x + (SM_W - w) / 2, y + (SM_H - h) / 2, w, h };
+}
+
 /* Titolo su al massimo 2 righe larghe maxw (wd = larghezza in px di una stringa): a capo tra le parole,
  * la seconda tagliata con "..." se non basta. Ritorna le righe usate (0 se vuoto). */
 int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, char *l2, size_t n)

@@ -53,7 +53,7 @@ grep -q 'library_ghost(&a->ghosts' $f || { echo "FALLITO: scan_library non crea 
 fa=$(awk '/^static void finish_ask\(/{n=1} n&&/^}/{exit} n' $f)
 echo "$fa" | grep -q 'finish_prompt_due(' || { echo "FALLITO: finish_ask non usa finish_prompt_due"; fail=1; }
 echo "$fa" | grep -q 'confirm_popup(a, "Segna come finito?")' || { echo "FALLITO: manca il pop up Segna come finito?"; fail=1; }
-echo "$fa" | grep -q 'storico_mark_finished(' || { echo "FALLITO: Si non scrive lo storico"; fail=1; }
+echo "$fa" | grep -q 'library_finish(' || { echo "FALLITO: Si non scrive lo storico"; fail=1; }
 echo "$sr" | grep -q 'finish_ask(a' || { echo "FALLITO: la home non chiama finish_ask dopo averla disegnata"; fail=1; }
 rr=$(awk '/^static Next run_reader\(/{n=1} n&&/^}/{exit} n' $f)
 echo "$rr" | grep -q 'g_finish_path' || { echo "FALLITO: Home dal lettore non prepara il pop up"; fail=1; }

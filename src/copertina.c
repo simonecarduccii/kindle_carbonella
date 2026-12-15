@@ -125,6 +125,20 @@ void grid_caption(const char *author, int pages, int percent, char *l1, char *l2
 
 int page_count(int n, int per_page) { return n <= 0 ? 0 : (n + per_page - 1) / per_page; }
 
+int page_slice(int n, int per_page, int page, int *start)
+{
+    *start = page * per_page;
+    if (page < 0 || n <= 0 || *start >= n)
+        return 0;
+    return n - *start < per_page ? n - *start : per_page;
+}
+
+int book_matches(const char *title, const char *author, const char *query)
+{
+    size_t qn = query ? strlen(query) : 0;
+    return qn && ((title && find_ci(title, strlen(title), query, qn, 0)) || (author && find_ci(author, strlen(author), query, qn, 0)));
+}
+
 int page_step(Key k) { return k == K_NEXT ? 1 : k == K_PREV ? -1 : 0; }
 
 int page_move(int page, int pages, int step)

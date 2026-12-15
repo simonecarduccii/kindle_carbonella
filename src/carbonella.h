@@ -239,6 +239,8 @@ int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, c
 #define GRID_INK_PAGES G_GRAFITE    /* e "N pagine" nel grigio scuro già usato per i testi secondari */
 #define GRID_READ_ROWS 3 /* Libri letti: 4 colonne x 3 righe per pagina */
 #define GRID_READ_PER_PAGE (GRID_COLS * GRID_READ_ROWS)
+#define GRID_PER_PAGE GRID_READ_PER_PAGE /* ogni pagina (Libreria, Libri letti, ricerca) ha sempre queste 12 celle, anche l'ultima */
+#define GRID_PAGE_Y 122 /* la prima riga della griglia di una pagina */
 #define GRID_STEP (GRID_W + GRID_GAP)
 /* Sotto la copertina: l1 = autore, l2 = "N pagine" se le pagine si conoscono, l3 = "N%" letto (1..100, da posizioni.tsv;
  * -1 = manca, 0 = niente: vuoto, mai "0%"). Mai il titolo, mai dati inventati. */
@@ -257,6 +259,9 @@ void tile_caption_pos(int w, int namew, int countw, int *count_x, int *name_max)
 /* Pagine di una lista (Libri letti): quante, il passo del tasto di pagina (+1 avanti, -1 indietro, 0 altri tasti),
  * la pagina dopo il passo (senza uscire dai limiti), e l'indicatore "1/3" (vuoto se la pagina è una sola). */
 int page_count(int n, int per_page);
+int page_slice(int n, int per_page, int page, int *start); /* quanti libri ha la pagina (0..per_page, 0 se fuori limite), il primo in *start */
+int book_matches(const char *title, const char *author, const char *query); /* ricerca: la parola sta nel titolo o nell'autore, maiuscole indifferenti */
+const char *find_ci(const char *hay, size_t hn, const char *needle, size_t nn, size_t from);
 int page_step(Key k);
 int page_move(int page, int pages, int step);
 void page_indicator(int page1, int pages, char *out, size_t n);

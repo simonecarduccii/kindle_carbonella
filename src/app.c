@@ -2805,27 +2805,6 @@ typedef struct {
     char words[96];
 } Hit;
 
-/* Case-insensitive for ASCII letters; accented letters must match exactly. */
-static const char *find_ci(const char *hay, size_t hn, const char *needle, size_t nn, size_t from)
-{
-    for (size_t i = from; i + nn <= hn; i++) {
-        size_t j = 0;
-        while (j < nn) {
-            unsigned char x = (unsigned char)hay[i + j], y = (unsigned char)needle[j];
-            if (x >= 'A' && x <= 'Z')
-                x += 32;
-            if (y >= 'A' && y <= 'Z')
-                y += 32;
-            if (x != y)
-                break;
-            j++;
-        }
-        if (j == nn)
-            return hay + i;
-    }
-    return NULL;
-}
-
 /* "Cerca nel libro": the word from the keyboard, then the list of the places found. */
 static int search_run(App *a)
 {
@@ -4765,7 +4744,7 @@ static int rpage_count_year(const RList *R, int year)
     return n;
 }
 
-#define RPAGE_Y 122 /* the first row of the grid of a page */
+#define RPAGE_Y GRID_PAGE_Y /* the first row of the grid of a page */
 
 static void rpage_item_pos(int i, int *x, int *y)
 {
@@ -5110,6 +5089,7 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
 }
 
 /* The two sections of the Libreria (Figma 152:3853, 154:4034, 154:4137): "Sezioni" row under the title. */
+#define SHELF_TAB_Y 84 /* the sections sit right under the title, so three rows of the grid fit on the page */
 static void shelf_tabs(SLayout *L)
 {
     static const char *T[2] = { "Libreria Kindle", "Libri cartacei" };
@@ -5118,7 +5098,7 @@ static void shelf_tabs(SLayout *L)
         SItem *i = sl_item(L);
         i->coll = 4 + t;
         i->x = x;
-        i->y = 148;
+        i->y = SHELF_TAB_Y;
         i->w = font_text_width(t == g_sect ? FACE_SANS_MEDIUM : FACE_SANS, 18, T[t]);
         i->h = 32;
         snprintf(i->cap, sizeof i->cap, "%s", T[t]);
@@ -5132,27 +5112,29 @@ static void layout_paper(App *a, SLayout *L)
     snprintf(cnt, sizeof cnt, a->lib.npaper == 1 ? "1 libro" : "%d libri", a->lib.npaper);
     sl_deco(L, 0, 48, "Libreria", cnt);
     shelf_tabs(L);
-    sl_small(L, NULL, 0, 185, "Aggiungi", 0);
+    sl_small(L, NULL, 0, GRID_PAGE_Y, "Aggiungi", 0);
     L->it[L->n - 1].coll = 2;
     for (int p = 0; p < a->lib.npaper; p++) {
         int i = p + 1;
         char cap[48];
         surname_display(a->lib.paper[p].author, cap, sizeof cap);
-        sl_small(L, a->lib.paper[p].book, i % GRID_COLS, 185 + (i / GRID_COLS) * GRID_PITCH, cap, (i / GRID_COLS) == 0 ? 0 : 185 + (i / GRID_COLS) * GRID_PITCH);
+        sl_small(L, a->lib.paper[p].book, i % GRID_COLS, GRID_PAGE_Y + (i / GRID_COLS) * GRID_PITCH, cap, (i / GRID_COLS) == 0 ? 0 : GRID_PAGE_Y + (i / GRID_COLS) * GRID_PITCH);
         SItem *it = &L->it[L->n - 1];
         it->coll = 3;
         it->big.count = p;
     }
     if (a->lib.npaper == 0) {
-        sl_deco(L, 4, 185 + GRID_H + GRID_CAP + 32, "Da compilare.", "");
-        sl_deco(L, 5, 185 + GRID_H + GRID_CAP + 32 + 40, "Qui vanno tutti i libri di carta che hai in casa. Aggiungili uno alla volta, con titolo e autore, quando li hai contati.", "");
+        sl_deco(L, 4, GRID_PAGE_Y + GRID_H + GRID_CAP + 32, "Da compilare.", "");
+        sl_deco(L, 5, GRID_PAGE_Y + GRID_H + GRID_CAP + 32 + 40, "Qui vanno tutti i libri di carta che hai in casa. Aggiungili uno alla volta, con titolo e autore, quando li hai contati.", "");
     }
-    L->total = 185 + ((a->lib.npaper + 1 + GRID_COLS - 1) / GRID_COLS) * GRID_PITCH + 16;
+    L->total = GRID_PAGE_Y + ((a->lib.npaper + 1 + GRID_COLS - 1) / GRID_COLS) * GRID_PITCH + 16;
     if (a->lib.npaper == 0)
-        L->total = 185 + GRID_H + GRID_CAP + 32 + 40 + 120;
+        L->total = GRID_PAGE_Y + GRID_H + GRID_CAP + 32 + 40 + 120;
 }
 
-/* Libreria Kindle: every book on the Kindle, small, by the surname of the author. */
+/* Libreria Kindle: every book on the Kindle, by the surname of the author, in fixed pages of 12 cells (4 x 3, like Libri letti):
+ * the collections first, then the books; the cells without a book stay empty in their place. g_shelf_page is the page shown. */
+static int g_shelf_page, g_shelf_pages;
 static void layout_shelf(App *a, SLayout *L)
 {
     if (g_sect == 1) {
@@ -5165,35 +5147,48 @@ static void layout_shelf(App *a, SLayout *L)
         if (!hidden_from_shelves(a, &a->lib.e[i]))
             b[nb++] = &a->lib.e[i];
     qsort(b, nb, sizeof *b, cmp_by_author);
-    char cnt[24];
-    snprintf(cnt, sizeof cnt, nb == 1 ? "1 libro" : "%d libri", nb);
-    sl_deco(L, 0, 48, "Libreria", cnt);
-    shelf_tabs(L);
     /* collections first (152:3853 → 153:3260), alphabetical, then the books */
     char (*names)[128] = xcalloc(65, 128);
     int nc = collections(a, names, 64);
     qsort(names, nc, 128, (int (*)(const void *, const void *))strcasecmp);
-    for (int c = 0; c < nc; c++) {
-        int cnt = 0;
-        for (int i = 0; i < a->lib.n; i++) {
-            char f[128];
-            folder_of(a, &a->lib.e[i], f, sizeof f);
-            cnt += strcmp(f, names[c]) == 0;
+    g_shelf_pages = page_count(nc + nb, GRID_PER_PAGE);
+    if (g_shelf_page >= g_shelf_pages)
+        g_shelf_page = g_shelf_pages ? g_shelf_pages - 1 : 0;
+    char cnt[24], ind[16];
+    snprintf(cnt, sizeof cnt, nb == 1 ? "1 libro" : "%d libri", nb);
+    page_indicator(g_shelf_page + 1, g_shelf_pages, ind, sizeof ind);
+    if (ind[0])
+        snprintf(cnt + strlen(cnt), sizeof cnt - strlen(cnt), " · %s", ind);
+    sl_deco(L, 0, 48, "Libreria", cnt);
+    shelf_tabs(L);
+    char l[24], r[24];
+    page_arrows(g_shelf_page + 1, g_shelf_pages, l, r, sizeof l);
+    if (*l || *r)
+        sl_deco(L, 6, 776, l, r);
+    int start, n = page_slice(nc + nb, GRID_PER_PAGE, g_shelf_page, &start);
+    for (int i = 0; i < n; i++) {
+        int g = start + i;
+        float y = GRID_PAGE_Y + (i / GRID_COLS) * GRID_PITCH;
+        if (g < nc) {
+            int fc = 0;
+            for (int j = 0; j < a->lib.n; j++) {
+                char f[128];
+                folder_of(a, &a->lib.e[j], f, sizeof f);
+                fc += strcmp(f, names[g]) == 0;
+            }
+            sl_small(L, NULL, i % GRID_COLS, y, "", 0);
+            SItem *it = &L->it[L->n - 1];
+            it->coll = 1;
+            snprintf(it->big.name, sizeof it->big.name, "%s", names[g]);
+            it->big.count = fc;
+        } else {
+            char cap[48];
+            surname_display(b[g - nc]->author, cap, sizeof cap);
+            sl_small(L, b[g - nc], i % GRID_COLS, y, cap, 0);
         }
-        sl_small(L, NULL, c % GRID_COLS, 185 + (c / GRID_COLS) * GRID_PITCH, "", (c / GRID_COLS) == 0 ? 0 : 185 + (c / GRID_COLS) * GRID_PITCH);
-        SItem *it = &L->it[L->n - 1];
-        it->coll = 1;
-        snprintf(it->big.name, sizeof it->big.name, "%s", names[c]);
-        it->big.count = cnt;
     }
+    L->total = a->H; /* a page never scrolls */
     free(names);
-    for (int j = 0; j < nb; j++) {
-        int i = nc + j;
-        char cap[48];
-        surname_display(b[j]->author, cap, sizeof cap);
-        sl_small(L, b[j], i % GRID_COLS, 185 + (i / GRID_COLS) * GRID_PITCH, cap, (i / GRID_COLS) == 0 ? 0 : 185 + (i / GRID_COLS) * GRID_PITCH);
-    }
-    L->total = 185 + ((nb + nc + GRID_COLS - 1) / GRID_COLS) * GRID_PITCH + 16;
     free(b);
 }
 
@@ -5318,6 +5313,10 @@ static void sl_draw_deco(App *a, const Deco *d, int scroll)
         break;
     case 2: font_draw_text(c, FACE_SANS_MEDIUM, 18, 32, ui_baseline(FACE_SANS_MEDIUM, 18, y, 23), d->t1, TX(G_NERO), 536); break;
     case 4: font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, TX(G_NERO), 536); break;
+    case 6: /* "‹ precedente" at the left, "seguente ›" at the right of the bottom line, only the pages that exist */
+        font_draw_text(c, FACE_MONO, 12, 32, ui_baseline(FACE_MONO, 12, y, 15), d->t1, TX(G_GRAFITE), 0);
+        text_right(c, FACE_MONO, 12, 568, ui_baseline(FACE_MONO, 12, y, 15), d->t2, TX(G_GRAFITE));
+        break;
     case 5: { /* paragraph, Regular 18 on 26 */
         char line[200] = "";
         int ln = 0;
@@ -5413,12 +5412,12 @@ static int sl_index_of(const SLayout *L, const LibEntry *e, int home)
 
 static int shelf_run(App *a, int home, LibEntry *focus)
 {
-    int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0, want_tab = -1, menu_sel = -1;
+    int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0, want_tab = -1, menu_sel = -1, page_turn = 0;
     SLayout L = { 0 };
     int mode_changed = 1;
     int prev_shelf = g_shelf, prev_desk = g_desk; /* the desk opens the shelf: it gets its own mode back on return */
     if (!home)
-        g_sect = 0;
+        g_sect = 0, g_shelf_page = 0;
     g_shelf = !home;
     g_desk = home;
     for (;;) {
@@ -5444,7 +5443,8 @@ static int shelf_run(App *a, int home, LibEntry *focus)
                 sel = L.n ? L.n - 1 : 0;
             focus = NULL;
             scroll = L.n ? sl_scroll_for(a, &L, sel, 0) : 0;
-            redraw = 1;
+            redraw = page_turn && ++moves_pages % 8 != 0 ? 2 : 1; /* a page turn: partial, the cleaning flash every 8th */
+            page_turn = 0;
             mode_changed = 0;
         }
         if (L.n == 0) {
@@ -5504,6 +5504,15 @@ static int shelf_run(App *a, int home, LibEntry *focus)
         }
         case K_NEXT:
         case K_PREV: {
+            if (!home && g_sect == 0) { /* the page keys: next and previous page of 12 cells, like Libri letti */
+                int q = page_move(g_shelf_page, g_shelf_pages, page_step(k));
+                if (q != g_shelf_page) {
+                    g_shelf_page = q;
+                    page_turn = 1;
+                    mode_changed = 1;
+                }
+                continue;
+            }
             for (int s = 0; s < 3; s++) {
                 int t = sl_vertical(&L, sel, k == K_NEXT ? 1 : -1);
                 if (t >= 0)

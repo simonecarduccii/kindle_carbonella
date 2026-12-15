@@ -151,5 +151,17 @@ int main(void)
     unlink(path);
     rmdir(dir);
     puts("test-storico ok");
+    /* una sola voce dipende dallo stato: finito -> solo "Rimuovi dai libri finiti", non finito -> solo "Salva come finito" */
+    for (int mode = HM_LEGACY; mode <= HM_READ; mode++)
+        for (int fin = 0; fin <= 1; fin++) {
+            int ids[12], n = home_menu_ids(mode, fin, ids), unf = 0, mark = 0, put = 0;
+            for (int i = 0; i < n; i++) {
+                unf += ids[i] == R_UNFINISH;
+                mark += ids[i] == R_FINISHED;
+                put += ids[i] == R_PUT;
+            }
+            assert(unf == fin && mark == !fin);
+            assert(put == (mode == HM_LIBRARY)); /* niente "Metti sulla scrivania" in Libri letti */
+        }
     return 0;
 }

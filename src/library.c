@@ -331,6 +331,20 @@ int finish_prompt_due(int percent, int finished_hist)
     return percent >= FINISH_PROMPT_PERCENT && !finished_hist;
 }
 
+int home_menu_ids(int mode, int finished, int *ids)
+{
+    static const int ORDER[4][8] = {
+        { R_RATING, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SORT, R_SETTINGS, -1 },
+        { R_RATING, R_UNDESK, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
+        { R_RATING, R_PUT, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
+        { R_RATING, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 }, /* Libri letti: no desk */
+    };
+    int n = 0;
+    for (int i = 0; ORDER[mode][i] >= 0; i++)
+        ids[n++] = ORDER[mode][i] == R_FINISHED && finished ? R_UNFINISH : ORDER[mode][i];
+    return n;
+}
+
 /* Puts the book in dati/storico.tsv as finished on day `when`: a new line, or the date of a line that has none.
  * A date already there is never changed. Every other line stays byte for byte; written atomically.
  * Returns 1 written, 0 nothing to do, -1 error. */

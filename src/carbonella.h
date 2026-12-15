@@ -483,6 +483,11 @@ int library_mark_finished(Library *lib);
 void library_ghost(LibEntry *g, const HistEntry *h); /* a history line without its EPUB, as a finished entry */
 #define FINISH_PROMPT_PERCENT 85 /* "Segna come finito?" from here on */
 int finish_prompt_due(int percent, int finished_hist);
+/* Rows of the book menu ("Home menu"): ids of the enum below, in order, for a section (HM_*) and the state of the book.
+ * The finish row is one: "Rimuovi dai libri finiti" if finished, "Salva come finito" if not. Returns the row count. */
+enum { HM_LEGACY, HM_DESK, HM_LIBRARY, HM_READ }; /* HM_READ: Libri letti */
+enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, R_EDIT, R_RESTORE, R_UNFINISH };
+int home_menu_ids(int mode, int finished, int *ids);
 int storico_mark_finished(const char *data_dir, const char *title, const char *author, const char *publisher,
                           int pages, long long when); /* 1 written, 0 date already there, -1 error */
 int storico_unfinish(const char *data_dir, const char *title, const char *author, long long finished_when,

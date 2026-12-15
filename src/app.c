@@ -4106,7 +4106,6 @@ static int unfinish_book(App *a, LibEntry *e)
  * Figma. 'focus' is the book with the focus in the grid (NULL on a collection).
  * Returns 1 to read the library again, 2 to exit, 0 otherwise. */
 #define DESK_LIMIT 5 /* books Simone chooses; the sixth place is the "Libreria" binder (2 Dec) */
-enum { HM_LEGACY, HM_DESK, HM_LIBRARY, HM_READ }; /* HM_READ: Libri letti */
 
 /* "Modifica titolo, autore e pagine": the keyboard three times (title, author, pages of the paper edition) starting
  * from the current text. The correction goes in dati/metadati.tsv, the EPUB is never touched. Returns 1 if saved. */
@@ -4137,27 +4136,21 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
     int in_archive = folder && strcmp(folder, ARCHIVE_NAME) == 0;
     /* ids of the rows, in the order of the Figma panels "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6)
      * and, since 2 Dec, "Libreria" 152:3524 and the Home with "Togli dalla scrivania" */
-    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, R_EDIT, R_RESTORE, R_UNFINISH };
     /* Brace, passo 1 (Simone, 10 Dec): two sections, fewer rows. "Consigli" is no longer here:
      * it is the top section of the Libreria.
      *   Voto, scrivania, finito, raccolta, archivio (the book with the focus)
      *   [Ordina per,] Impostazioni
      * "Crea nuova raccolta" is the first choice inside "Aggiungi alla raccolta", "Obiettivo giornaliero"
      * is in Impostazioni > Lettura: both left the Home menu. */
-    static const int ORDER[4][10] = {
-        { R_RATING, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SORT, R_SETTINGS, -1 },
-        { R_RATING, R_UNDESK, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
-        { R_RATING, R_PUT, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
-        { R_RATING, R_UNFINISH, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 }, /* Libri letti: no desk, "Rimuovi dai libri finiti" */
-    };
-    int ids[12], n = 0;
-    for (int i = 0; i < 10 && ORDER[mode][i] >= 0; i++) {
-        if (ORDER[mode][i] == R_ARCHIVE && focus) { /* "Modifica" (and "Ripristina" once edited) before the archive */
+    int base[12], ids[12], n = 0;
+    int nb = home_menu_ids(mode, rated && rated->finished_hist, base);
+    for (int i = 0; i < nb; i++) {
+        if (base[i] == R_ARCHIVE && focus) { /* "Modifica" (and "Ripristina" once edited) before the archive */
             ids[n++] = R_EDIT;
             if (focus->edited)
                 ids[n++] = R_RESTORE;
         }
-        ids[n++] = ORDER[mode][i];
+        ids[n++] = base[i];
     }
     Row rows[12];
     unsigned steppers = 0, sections = 0;
@@ -4269,7 +4262,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
         case R_NEWCOLL: return create_collection(a, NULL, 0) ? 1 : changed;
         case R_ADDCOLL: return move_books(a, focus) ? 1 : changed;
         case R_FINISHED:
-            if (focus && focus->percent < 100) {
+            if (focus) {
                 mark_finished(a, focus);
                 return 1;
             }

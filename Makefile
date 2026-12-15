@@ -12,6 +12,7 @@
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
 #   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore), titoli e colonne della Libreria, metadati.tsv
+#   make iniettore  compila build/iniettore (uinput, per il Kindle 4; vedi strumenti/iniettore.c)
 #   make clean
 #
 # Serve Zig come cross-compilatore (su Mac: brew install zig).
@@ -95,6 +96,17 @@ build/test-metadati: strumenti/prova/test-metadati.c src/library.c src/util.c sr
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-metadati.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
 
+# Iniettore di tasti (uinput) per le catture del Kindle: solo compilazione, nessun accesso al Kindle.
+build/iniettore: strumenti/iniettore.c strumenti/iniettore-core.h
+	@mkdir -p build
+	$(ZIG) cc -target $(TARGET) -mcpu=cortex_a8 -static -O2 -s -std=gnu11 $(WARN) -o $@ strumenti/iniettore.c
+
+build/test-iniettore: strumenti/prova/test-iniettore.c strumenti/iniettore-core.h
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(WARN) -o $@ strumenti/prova/test-iniettore.c
+
+iniettore: build/iniettore
+
 build/test-menu-toggle: strumenti/prova/test-menu-toggle.c src/library.c src/util.c src/epub.c $(HDR) $(MINIZ)
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-menu-toggle.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
@@ -112,9 +124,10 @@ build/test-autori: strumenti/prova/test-autori.c src/font.c src/canvas.c src/uti
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-autori.c src/font.c src/canvas.c src/util.c -lm
 
-test: build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-pagine12 build/test-storico build/test-barra build/test-metadati build/test-autori build/test-libreria
+test: build/test-iniettore build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-pagine12 build/test-storico build/test-barra build/test-metadati build/test-autori build/test-libreria
 	./build/test-libreria
 	sh strumenti/prova/test-libreria.sh
+	./build/test-iniettore
 	./build/test-metadati
 	./build/test-menu-toggle
 	./build/test-menu-voto
@@ -201,4 +214,4 @@ diagnosi:
 clean:
 	rm -rf build dist
 
-.PHONY: all sim test prova dist installa dati-scarica consigli consigli-invia avvia log diagnosi clean
+.PHONY: all sim iniettore test prova dist installa dati-scarica consigli consigli-invia avvia log diagnosi clean

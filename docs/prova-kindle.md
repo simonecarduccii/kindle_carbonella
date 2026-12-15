@@ -35,3 +35,8 @@ Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Brace da KUA
 - [ ] Su/giù cambia riga; centro su un libro che è sul Kindle lo apre; su uno che non c'è dice "Non è sul Kindle".
 - [ ] Senza il file (`dati/consigli.tsv` tolto dal Kindle): "Nessun consiglio" e l'invito a lanciare `strumenti/consigli.py`.
 - [ ] Il Kindle non accende il Wi-Fi e non scalda per i Consigli.
+
+## Copertine originali
+- [ ] Sul Mac: `python3 strumenti/copertine_kindle.py`, poi copia la cartella `~/carbonella-prove/copertine-kindle` in `/mnt/us/carbonella/copertine/` (file `.g4` e `.m4`, `.g4` = 38400 byte, `.m4` = 3196).
+- [ ] Home e Letti: i libri con il file mostrano la copertina originale in grigi; gli altri restano con la copertina disegnata. Standby e scheda del libro: copertina originale a tutto schermo/grande.
+- [ ] Togli un `.g4` o accorcialo di un byte: quel libro torna alla copertina disegnata, senza errori né riavvii.

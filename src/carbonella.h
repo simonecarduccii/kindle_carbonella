@@ -204,6 +204,13 @@ int cover_model_for(const char *title, const char *author, const char *publisher
 void cover_describe(const char *title, const char *author, const char *publisher, char *out, size_t n);
 void cover_draw(Canvas *c, float x, float y, float w, float h, const char *title, const char *author,
                 const char *publisher, float border);
+/* Copertine originali pre-generate (src/copertina.c): 1 se disegnate, 0 se manca il file (poi cover_draw). */
+#define COVER_G4_W 240
+#define COVER_G4_H 320
+#define COVER_M4_W 68
+#define COVER_M4_H 94
+void cover_id(const char *path, char *out, size_t n);
+int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h);
 
 /* ------------------------------------------------------------------ book */
 

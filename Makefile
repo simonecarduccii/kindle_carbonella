@@ -11,7 +11,7 @@
 #   make avvia      avvia Brace sul Kindle via SSH (come dal menu KUAL)
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
-#   make test       test host: voto (build/test-voti), tema E-ink (build/test-tema), nome Brace
+#   make test       test host: voto, tema E-ink, nome Brace, copertine originali (C e generatore)
 #   make clean
 #
 # Serve Zig come cross-compilatore (su Mac: brew install zig).
@@ -22,7 +22,7 @@ ZIG ?= zig
 TARGET ?= arm-linux-musleabi
 CC_HOST ?= cc
 
-SRC := src/app.c src/canvas.c src/display.c src/epub.c src/font.c src/input.c src/layout.c src/library.c src/ui.c src/util.c src/ricevi.c src/wifi.c
+SRC := src/app.c src/canvas.c src/copertina.c src/display.c src/epub.c src/font.c src/input.c src/layout.c src/library.c src/ui.c src/util.c src/ricevi.c src/wifi.c
 HDR := src/carbonella.h
 MINIZ := third_party/miniz/miniz.c
 DEFS := -D_GNU_SOURCE -DMINIZ_NO_DEFLATE_APIS -DMINIZ_NO_ZLIB_APIS -DMINIZ_NO_TIME
@@ -55,9 +55,16 @@ build/test-tema: strumenti/prova/test-tema.c $(HDR)
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(WARN) -Isrc -o $@ strumenti/prova/test-tema.c
 
-test: build/test-voti build/test-tema
+# Test host delle copertine originali (.g4/.m4 finti: grigi, file mancante o troncato).
+build/test-copertine: strumenti/prova/test-copertine.c src/copertina.c src/canvas.c src/util.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-copertine.c src/copertina.c src/canvas.c src/util.c -lm
+
+test: build/test-voti build/test-tema build/test-copertine
 	./build/test-voti
 	./build/test-tema
+	./build/test-copertine
+	python3 -m unittest tests.test_copertine_kindle
 	sh strumenti/prova/test-nome.sh
 
 # A quick tour with the books of the Figma Home: grid, Home menu (new collection with the on-screen

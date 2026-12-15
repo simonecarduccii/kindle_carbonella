@@ -1,0 +1,82 @@
+/* Copertine originali pre-generate sul Mac (strumenti/copertine_kindle.py), una cartella sul Kindle:
+ *   <id>.g4  240x320, 4 bit per pixel (0 nero, 15 bianco), due pixel per byte (il primo nei 4 bit alti)
+ *   <id>.m4  68x94, stesso formato
+ * Il file si legge a ogni disegno e si libera subito: nessuna cache, un solo buffer alla volta.
+ * File mancante, troncato o più lungo del previsto: si torna 0 e chi chiama disegna la copertina disegnata. */
+#include "carbonella.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* <id>: nome del file senza estensione se sono solo caratteri sicuri (lettere, cifre, spazio . _ - ( )),
+ * altrimenti "h" + FNV-1a a 64 bit del percorso intero, in 16 cifre esadecimali. Come il generatore. */
+void cover_id(const char *path, char *out, size_t n)
+{
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    size_t len = strlen(base);
+    const char *dot = strrchr(base, '.');
+    if (dot && dot != base)
+        len = (size_t)(dot - base);
+    int safe = len > 0 && len <= 100 && base[0] != '.';
+    for (size_t i = 0; safe && i < len; i++) {
+        unsigned char ch = (unsigned char)base[i];
+        safe = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == ' ' ||
+               ch == '.' || ch == '_' || ch == '-' || ch == '(' || ch == ')';
+    }
+    if (safe && len < n) {
+        memcpy(out, base, len);
+        out[len] = 0;
+        return;
+    }
+    uint64_t h = 14695981039346656037ull;
+    for (const unsigned char *p = (const unsigned char *)path; *p; p++)
+        h = (h ^ *p) * 1099511628211ull;
+    snprintf(out, n, "h%016llx", (unsigned long long)h);
+}
+
+/* Disegna la copertina originale del libro nel riquadro (x, y, w, h), scalata (media dei pixel sorgente
+ * sotto ogni pixel di arrivo). Grande se il riquadro è largo più di 100 px, miniatura altrimenti.
+ * Ritorna 1 se ha disegnato, 0 se il file non c'è o non è valido (il canvas non è toccato). */
+int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h)
+{
+    int big = w > 100;
+    int sw = big ? COVER_G4_W : COVER_M4_W, sh = big ? COVER_G4_H : COVER_M4_H, stride = sw / 2;
+    size_t size = (size_t)stride * sh;
+    char id[160], path[1024];
+    cover_id(book_path, id, sizeof id);
+    snprintf(path, sizeof path, "%s/%s.%s", dir, id, big ? "g4" : "m4");
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return 0;
+    uint8_t *buf = malloc(size + 1);
+    size_t got = buf ? fread(buf, 1, size + 1, f) : 0;
+    fclose(f);
+    if (got != size) {
+        free(buf);
+        return 0;
+    }
+    int ix = (int)lrintf(x), iy = (int)lrintf(y), iw = (int)lrintf(x + w) - ix, ih = (int)lrintf(y + h) - iy;
+    for (int dy = iy < c->cy0 ? c->cy0 : iy; dy < iy + ih && dy < c->cy1; dy++) {
+        int y0 = (dy - iy) * sh / ih, y1 = (dy - iy + 1) * sh / ih;
+        if (y1 <= y0)
+            y1 = y0 + 1;
+        for (int dx = ix < c->cx0 ? c->cx0 : ix; dx < ix + iw && dx < c->cx1; dx++) {
+            int x0 = (dx - ix) * sw / iw, x1 = (dx - ix + 1) * sw / iw;
+            if (x1 <= x0)
+                x1 = x0 + 1;
+            int sum = 0, n = 0;
+            for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++, n++) {
+                    uint8_t b = buf[sy * stride + sx / 2];
+                    sum += sx & 1 ? b & 15 : b >> 4;
+                }
+            /* 15 (bianco) = carta = inchiostro logico 0; 0 (nero) = inchiostro 15 */
+            c->px[(size_t)dy * c->w + dx] = (uint8_t)(((15 * n - sum) * 17 + n / 2) / n);
+        }
+    }
+    free(buf);
+    return 1;
+}

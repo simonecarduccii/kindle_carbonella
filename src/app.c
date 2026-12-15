@@ -3289,7 +3289,7 @@ static void finish_ask(App *a, const char *path)
         return;
     if (!confirm_popup(a, "Segna come finito?"))
         return;
-    if (library_finish(&a->lib, a->data, e, time(NULL)) < 0) { /* a date kept by the archive is never overwritten */
+    if (library_finish(&a->lib, a->data, e, time(NULL)) < 0) {
         message(a, "Non salvato", "Non riesco a scrivere lo storico.", REFRESH_PARTIAL);
         input_wait(2500, NULL);
         return;

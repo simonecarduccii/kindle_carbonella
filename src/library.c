@@ -346,7 +346,7 @@ int home_menu_ids(int mode, int finished, int *ids)
 }
 
 /* Puts the book in dati/storico.tsv as finished on day `when`: a new line, or the date of a line that has none.
- * A date already there is never changed. Every other line stays byte for byte; written atomically.
+ * A later date replaces an older one of the same line, never a second line. Every other line stays byte for byte; written atomically.
  * Returns 1 written, 0 nothing to do, -1 error. */
 int storico_mark_finished(const char *data_dir, const char *title, const char *author, const char *publisher,
                           int pages, long long when)
@@ -394,7 +394,8 @@ int storico_mark_finished(const char *data_dir, const char *title, const char *a
                 const char *q = f[3];
                 while (q < end && *q != '\t')
                     q++;
-                if (q > f[3]) { /* the date is there: nothing to write */
+                /* a full date that is today or later stays; an older or partial one becomes `day` (one finished line per book) */
+                if (q - f[3] == 10 && strncmp(f[3], day, 10) >= 0) {
                     free(old);
                     free(out);
                     return 0;
@@ -433,13 +434,12 @@ int storico_mark_finished(const char *data_dir, const char *title, const char *a
 
 int library_finish(Library *lib, const char *data_dir, LibEntry *e, long long now)
 {
-    long long was = storico_archived_date(data_dir, e->title);
     if (storico_mark_finished(data_dir, e->title, e->author ? e->author : "", e->publisher ? e->publisher : "",
-                              e->book_pages, was ? was : now) < 0)
+                              e->book_pages, now) < 0)
         return -1;
     e->finished_hist = 1;
     e->percent = 100;
-    e->last_read = was ? was : now;
+    e->last_read = now;
     library_save_positions(lib, data_dir);
     return 0;
 }

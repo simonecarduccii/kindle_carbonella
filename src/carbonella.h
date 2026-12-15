@@ -492,11 +492,10 @@ enum { HM_LEGACY, HM_DESK, HM_LIBRARY, HM_READ }; /* HM_READ: Libri letti */
 enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, R_EDIT, R_RESTORE, R_UNFINISH };
 int home_menu_ids(int mode, int finished, int *ids);
 int storico_mark_finished(const char *data_dir, const char *title, const char *author, const char *publisher,
-                          int pages, long long when); /* 1 written, 0 date already there, -1 error */
+                          int pages, long long when); /* 1 written, 0 same or later date already there, -1 error */
 int storico_unfinish(const char *data_dir, const char *title, const char *author, long long finished_when,
                      long long now); /* 1 done (line archived in storico_archivio.tsv), -1 error */
-/* Marks the book finished everywhere: its line in storico.tsv (the date kept by the archive, else `now`; a date already
- * there stays), the tick, 100% and the date read, positions saved. 0 done, -1 storico.tsv not written (book unchanged). */
+/* Marks the book finished everywhere: its line in storico.tsv (dated `now`; an older date of its line is replaced, one line per book), the tick, 100% and the date read, positions saved. 0 done, -1 storico.tsv not written (book unchanged). */
 int library_finish(Library *lib, const char *data_dir, LibEntry *e, long long now);
 long long storico_archived_date(const char *data_dir, const char *title); /* day kept by the archive, 0 = none */
 LibEntry *library_find_title(Library *lib, const char *title, const char *author);

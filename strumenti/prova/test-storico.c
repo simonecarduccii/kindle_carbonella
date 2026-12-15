@@ -79,15 +79,23 @@ int main(void)
     snprintf(riga, sizeof riga, "Libro Nuovo\tAutore C\tEd C\t%04d-%02d-%02d\t321\t0\n", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
     assert(!strcmp(d + strlen(orig), riga));
     free(d);
-    /* data già presente: non cambia, il file non viene toccato */
+    /* data già presente: una sola riga finita per libro, con la data di fine più recente */
     d = read_file(path, NULL);
     char *before = strdup(d);
     free(d);
-    assert(storico_mark_finished(dir, "vecchio libro", "Autore A", "Ed", 200, oggi) == 0);
-    assert(storico_mark_finished(dir, "Libro Nuovo", "Autore C", "Ed C", 321, oggi + 86400) == 0);
+    assert(storico_mark_finished(dir, "Libro Nuovo", "Autore C", "Ed C", 321, oggi) == 0); /* stessa data: file intatto */
+    assert(storico_mark_finished(dir, "Libro Nuovo", "Autore C", "Ed C", 321, oggi - 86400 * 3) == 0); /* più vecchia: non arretra */
     d = read_file(path, NULL);
     assert(!strcmp(d, before));
     free(d);
+    assert(storico_mark_finished(dir, "vecchio libro", "Autore A", "Ed", 200, oggi) == 1); /* 2020-05-03 -> oggi */
+    d = read_file(path, NULL);
+    char att0[600];
+    snprintf(att0, sizeof att0, "# commento\nVecchio Libro\tAutore A\tEd\t%04d-%02d-%02d\t200\t4\nSenza Data\tAutore B\t\t\t100\t3\n%s",
+             tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, riga);
+    assert(!strcmp(d, att0)); /* una sola riga, le altre intatte */
+    free(d);
+    assert(write_file_atomic(path, before, strlen(before)) == 0);
     /* riga senza data: la prima volta registra oggi, il resto del file è identico */
     assert(storico_mark_finished(dir, "Senza Data", "Autore B", "", 100, oggi) == 1);
     d = read_file(path, NULL);
@@ -124,7 +132,7 @@ int main(void)
     assert(d && !strcmp(d, att));
     free(d);
     assert(storico_archived_date(dir, "Libro Finto") > 0);
-    /* di nuovo finito: se l'archivio ha una data vale quella, non la nuova */
+    /* la data dell'archivio resta li' */
     long long a1 = storico_archived_date(dir, "LIBRO FINTO");
     time_t t1 = (time_t)a1;
     localtime_r(&t1, &tm);
@@ -188,6 +196,21 @@ int main(void)
     d = read_file(path, NULL);
     assert(strstr(d, "Da Segnare") && !strstr(strstr(d, "Da Segnare") + 1, "Da Segnare"));
     free(d);
+    /* segnare di nuovo un libro con riga finita vecchia: stessa riga, data di oggi */
+    {
+        const char *vecchio = "Gia Letto\tAutore G\t\t2019-01-02\t100\t5\n";
+        assert(write_file_atomic(path, vecchio, strlen(vecchio)) == 0);
+        LibEntry g1 = { .title = "Gia Letto", .author = "Autore G", .path = "/tmp/finto-gia-letto.epub", .percent = 100, .finished_hist = 1 };
+        Library gl;
+        memset(&gl, 0, sizeof gl);
+        gl.e = &g1; gl.n = 1;
+        assert(library_finish(&gl, dir, &g1, oggi) == 0);
+        d = read_file(path, NULL);
+        char att1[200];
+        snprintf(att1, sizeof att1, "Gia Letto\tAutore G\t\t%s\t100\t5\n", today);
+        assert(!strcmp(d, att1));
+        free(d);
+    }
     {
         char dd[300];
         snprintf(dd, sizeof dd, "%s/posizioni.tsv", dir);

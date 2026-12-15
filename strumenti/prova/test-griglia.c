@@ -151,16 +151,16 @@ int main(void)
     CHECK(grid_row_move(10, 4, 3, 1) == 7 && grid_row_move(10, 4, 7, 1) == 9, "riga incompleta (10 libri): colonna 3 -> %d, colonna 3 dalla seconda -> ultimo libro %d", grid_row_move(10, 4, 3, 1), grid_row_move(10, 4, 7, 1));
     CHECK(grid_row_move(6, 4, 1, 1) == 5 && grid_row_move(6, 4, 2, 1) == 5 && grid_row_move(6, 4, 5, 1) == -1, "6 libri: giù dalla colonna 2 -> ultimo (%d), dall'ultima riga -> anno", grid_row_move(6, 4, 2, 1));
     CHECK(grid_row_move(3, 4, 1, 1) == -1 && grid_row_move(3, 4, 1, -1) == -1 && grid_row_move(1, 4, 0, 1) == -1, "meno di una riga intera: giù passa all'anno");
-    /* intestazione "2024 · 14 libri · 1/2": niente "(02)", l'indicatore solo se l'anno ha più pagine */
+    /* intestazione "2024 · 14 libri": niente "(02)", l'indicatore solo se l'anno ha più pagine */
     char h[64];
     read_header(2024, 14, 1, 2, h, sizeof h);
-    CHECK(!strcmp(h, "2024 · 14 libri · 1/2"), "intestazione: '%s'", h);
+    CHECK(!strcmp(h, "2024 · 14 libri"), "intestazione: '%s'", h);
     read_header(2024, 9, 1, 1, h, sizeof h);
     CHECK(!strcmp(h, "2024 · 9 libri"), "una pagina: '%s'", h);
     read_header(2023, 1, 1, 1, h, sizeof h);
     CHECK(!strcmp(h, "2023 · 1 libro"), "un libro: '%s'", h);
     read_header(-1, 3, 2, 3, h, sizeof h);
-    CHECK(!strcmp(h, "Senza data · 3 libri · 2/3"), "senza data: '%s'", h);
+    CHECK(!strcmp(h, "Senza data · 3 libri"), "senza data: '%s'", h);
     /* in fondo: "seguente ›" a destra se c'è una pagina dopo, "‹ precedente" a sinistra se ce n'è una prima, niente se la pagina è una */
     char pv[24], nx[24];
     page_arrows(1, 2, pv, nx, sizeof pv);
@@ -179,9 +179,9 @@ int main(void)
     page_indicator(3, 3, ind, sizeof ind);
     CHECK(!strcmp(ind, "3/3"), "indicatore '%s'", ind);
     page_indicator(1, 1, ind, sizeof ind);
-    CHECK(!ind[0], "una sola pagina: nessun indicatore ('%s')", ind);
+    CHECK(!strcmp(ind, "1/1"), "una sola pagina: '1/1' ('%s')", ind);
     page_indicator(1, 0, ind, sizeof ind);
-    CHECK(!ind[0], "nessuna pagina: nessun indicatore ('%s')", ind);
+    CHECK(!strcmp(ind, "1/1"), "nessuna pagina: '1/1' ('%s')", ind);
     /* Scrivania: sotto l'autore a sinistra le pagine e a destra la percentuale letta (colonna 4 di posizioni.tsv);
      * se il dato manca (-1) o è 0 non si mostra niente, mai "0%" */
     grid_caption("Italo Calvino", 312, 42, l1, l2, l3, sizeof l1);

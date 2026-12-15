@@ -4282,6 +4282,12 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
 static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int cols, int focus, int sub);
 static int moves_pages; /* defined with the shelves below */
 
+/* "4/10" at the bottom, centred between the arrows (same line, same size) */
+static void page_indicator_draw(Canvas *c, int y, const char *ind)
+{
+    font_draw_text(c, FACE_MONO, 12, (c->w - font_text_width(FACE_MONO, 12, ind)) / 2, ui_baseline(FACE_MONO, 12, y, 15), ind, G_GRAFITE, 0);
+}
+
 static void search_item(App *a, LibEntry **found, int start, int i, int focus)
 {
     Rect r = grid_cell_rect(i, GRID_PAGE_Y);
@@ -4294,7 +4300,7 @@ static void search_page_draw(App *a, LibEntry **found, int n, int page, int sel,
     int start, cnt = page_slice(n, GRID_PER_PAGE, page, &start);
     char title[160], ind[16], l[24], r[24];
     page_indicator(page + 1, page_count(n, GRID_PER_PAGE), ind, sizeof ind);
-    snprintf(title, sizeof title, "«%s» · %d %s%s%s", query, n, n == 1 ? "libro" : "libri", ind[0] ? " · " : "", ind);
+    snprintf(title, sizeof title, "«%s»", query);
     canvas_clear(c, G_CARTA);
     canvas_noclip(c);
     ui_title(c, 41, title);
@@ -4306,6 +4312,7 @@ static void search_page_draw(App *a, LibEntry **found, int n, int page, int sel,
         font_draw_text(c, FACE_MONO, 12, 32, ui_baseline(FACE_MONO, 12, 776, 15), l, G_GRAFITE, 0);
     if (*r)
         text_right(c, FACE_MONO, 12, 568, ui_baseline(FACE_MONO, 12, 776, 15), r, G_GRAFITE);
+    page_indicator_draw(c, 776, ind);
     canvas_fill(c, 0, 0, a->W, 48, G_CARTA);
     ui_header(c, a->name, NULL, -1);
 }
@@ -4569,7 +4576,7 @@ typedef struct {
 typedef struct {
     int type;           /* 0 title (28) + count, 1 year, 2 month, 3 subtitle */
     float y;
-    char t1[200], t2[32];
+    char t1[200], t2[32], t3[16]; /* t3: page indicator "n/m", centred (type 6) */
 } Deco;
 
 typedef struct {
@@ -4790,8 +4797,10 @@ static void rpage_draw(App *a, const RList *R, int p, int sel)
     canvas_fill(c, 32, 108, 536, 2, G_NERO);
     for (int i = 0; i < pg->n; i++)
         rpage_draw_item(a, R, pg, i, i == sel);
-    char l[24], r[24]; /* bottom: "‹ precedente" on the left, "seguente ›" on the right, only when that page exists */
+    char l[24], r[24], ind[16]; /* bottom: "‹ precedente" on the left, "seguente ›" on the right, only when that page exists; "n/m" in the middle */
     page_arrows(pg->part, pg->parts, l, r, sizeof l);
+    page_indicator(pg->part, pg->parts, ind, sizeof ind);
+    page_indicator_draw(c, 776, ind);
     if (*l)
         font_draw_text(c, FACE_MONO, 12, 32, ui_baseline(FACE_MONO, 12, 776, 15), l, G_GRAFITE, 0);
     if (*r)
@@ -5171,17 +5180,14 @@ static void layout_shelf(App *a, SLayout *L)
     g_shelf_pages = page_count(nc + nb, GRID_PER_PAGE);
     if (g_shelf_page >= g_shelf_pages)
         g_shelf_page = g_shelf_pages ? g_shelf_pages - 1 : 0;
-    char cnt[24], ind[16];
-    snprintf(cnt, sizeof cnt, nb == 1 ? "1 libro" : "%d libri", nb);
-    page_indicator(g_shelf_page + 1, g_shelf_pages, ind, sizeof ind);
-    if (ind[0])
-        snprintf(cnt + strlen(cnt), sizeof cnt - strlen(cnt), " · %s", ind);
-    sl_deco(L, 0, SHELF_TITLE_Y, "Libreria", cnt);
+    char ind[16];
+    sl_deco(L, 0, SHELF_TITLE_Y, "Libreria", "");
     shelf_tabs(L);
     char l[24], r[24];
     page_arrows(g_shelf_page + 1, g_shelf_pages, l, r, sizeof l);
-    if (*l || *r)
-        sl_deco(L, 6, 776, l, r);
+    page_indicator(g_shelf_page + 1, g_shelf_pages, ind, sizeof ind);
+    Deco *foot = sl_deco(L, 6, 776, l, r);
+    snprintf(foot->t3, sizeof foot->t3, "%s", ind);
     int start, n = page_slice(nc + nb, GRID_PER_PAGE, g_shelf_page, &start);
     for (int i = 0; i < n; i++) {
         int g = start + i;
@@ -5333,6 +5339,7 @@ static void sl_draw_deco(App *a, const Deco *d, int scroll)
     case 6: /* "‹ precedente" at the left, "seguente ›" at the right of the bottom line, only the pages that exist */
         font_draw_text(c, FACE_MONO, 12, 32, ui_baseline(FACE_MONO, 12, y, 15), d->t1, TX(G_GRAFITE), 0);
         text_right(c, FACE_MONO, 12, 568, ui_baseline(FACE_MONO, 12, y, 15), d->t2, TX(G_GRAFITE));
+        page_indicator_draw(c, y, d->t3);
         break;
     case 5: { /* paragraph, Regular 18 on 26 */
         char line[200] = "";

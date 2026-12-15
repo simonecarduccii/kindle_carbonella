@@ -149,9 +149,7 @@ int page_move(int page, int pages, int step)
 
 void page_indicator(int page1, int pages, char *out, size_t n)
 {
-    out[0] = 0;
-    if (pages > 1)
-        snprintf(out, n, "%d/%d", page1, pages);
+    snprintf(out, n, "%d/%d", pages < 1 ? 1 : page1, pages < 1 ? 1 : pages); /* sempre, anche con una pagina o nessun libro */
 }
 
 int read_year_step(Key k)
@@ -215,16 +213,16 @@ int year_page(const int *year, int np, int p, int dir)
 
 void read_header(int year, int nbooks, int part, int parts, char *out, size_t n)
 {
-    char y[16], ind[16];
+    char y[16];
     if (year < 0)
         snprintf(y, sizeof y, "Senza data");
     else
         snprintf(y, sizeof y, "%d", year);
-    page_indicator(part, parts, ind, sizeof ind);
+    (void)part, (void)parts; /* l'indicatore delle pagine sta in basso, non nel titolo */
     if (nbooks != 1)
-        snprintf(out, n, "%s · %d libri%s%s", y, nbooks, ind[0] ? " · " : "", ind);
+        snprintf(out, n, "%s · %d libri", y, nbooks);
     else
-        snprintf(out, n, "%s · 1 libro%s%s", y, ind[0] ? " · " : "", ind);
+        snprintf(out, n, "%s · 1 libro", y);
 }
 
 void page_arrows(int page1, int pages, char *prev, char *next, size_t n)

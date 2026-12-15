@@ -51,12 +51,23 @@ int main(void)
     /* i tasti di pagina cambiano pagina, mai oltre la prima e l'ultima */
     CHECK(page_move(0, 3, page_step(K_NEXT)) == 1 && page_move(2, 3, page_step(K_NEXT)) == 2 && page_move(0, 3, page_step(K_PREV)) == 0 &&
               page_move(2, 3, page_step(K_PREV)) == 1 && page_move(0, 0, page_step(K_NEXT)) == 0, "tasti di pagina");
-    /* indicatore e frecce: solo con più pagine */
+    /* indicatore in basso al centro, sempre "pagina/totale" (anche con una pagina sola o nessun libro); le frecce solo se la pagina esiste */
     char ind[16], l[24], r[24];
-    page_indicator(1, 1, ind, sizeof ind);
-    CHECK(!ind[0], "una pagina: nessun indicatore");
     page_indicator(2, 3, ind, sizeof ind);
     CHECK(!strcmp(ind, "2/3"), "indicatore '%s'", ind);
+    page_indicator(4, 10, ind, sizeof ind);
+    CHECK(!strcmp(ind, "4/10"), "indicatore '%s'", ind);
+    {
+        const int NB[] = { 0, 1, 12, 13, 25 };
+        const char *FIRST[] = { "1/1", "1/1", "1/1", "1/2", "1/3" }, *LAST[] = { "1/1", "1/1", "1/1", "2/2", "3/3" };
+        for (int t = 0; t < 5; t++) {
+            int pages = page_count(NB[t], GRID_PER_PAGE);
+            page_indicator(1, pages, ind, sizeof ind);
+            CHECK(!strcmp(ind, FIRST[t]), "%d libri, prima pagina: '%s' (atteso %s)", NB[t], ind, FIRST[t]);
+            page_indicator(pages ? pages : 1, pages, ind, sizeof ind);
+            CHECK(!strcmp(ind, LAST[t]), "%d libri, ultima pagina: '%s' (atteso %s)", NB[t], ind, LAST[t]);
+        }
+    }
     page_arrows(1, 3, l, r, sizeof l);
     CHECK(!l[0] && r[0], "prima pagina: solo seguente");
     page_arrows(3, 3, l, r, sizeof l);

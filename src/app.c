@@ -4276,25 +4276,44 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
     }
 }
 
-/* "Cerca un libro" (Simone, 18 nov; Figma section "Tastiera in basso" 142:2679): the keyboard key on the
- * Home opens the keyboard (142:2681), then the books whose title or author contain the words (142:2817:
- * cover 48 x 64, title and author, the focus in negative) or "Nessun libro trovato" (142:2987). */
-#define BS_ROWS 6
+/* "Cerca un libro" (Simone, 18 nov; Figma section "Tastiera in basso" 142:2679): the keyboard key opens the keyboard (142:2681),
+ * then the books whose title or author contain the words, in the grid of the Libreria: pages of 12 cells (4 x 3), the same cell
+ * (cover, author), or "Nessun libro trovato" (142:2987). Back from the results is the keyboard, from the keyboard the Libreria. */
+static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int cols, int focus, int sub);
+static int moves_pages; /* defined with the shelves below */
+
+static void search_item(App *a, LibEntry **found, int start, int i, int focus)
+{
+    Rect r = grid_cell_rect(i, GRID_PAGE_Y);
+    grid_book_draw(a, found[start + i], r.x, r.y, GRID_COLS, focus, GRID_SUB_PAGES);
+}
+
+static void search_page_draw(App *a, LibEntry **found, int n, int page, int sel, const char *query)
+{
+    Canvas *c = &a->cv;
+    int start, cnt = page_slice(n, GRID_PER_PAGE, page, &start);
+    char title[160], ind[16], l[24], r[24];
+    page_indicator(page + 1, page_count(n, GRID_PER_PAGE), ind, sizeof ind);
+    snprintf(title, sizeof title, "«%s» · %d %s%s%s", query, n, n == 1 ? "libro" : "libri", ind[0] ? " · " : "", ind);
+    canvas_clear(c, G_CARTA);
+    canvas_noclip(c);
+    ui_title(c, 41, title);
+    canvas_fill(c, 32, 108, 536, 2, G_NERO);
+    for (int i = 0; i < cnt; i++)
+        search_item(a, found, start, i, i == sel);
+    page_arrows(page + 1, page_count(n, GRID_PER_PAGE), l, r, sizeof l);
+    if (*l)
+        font_draw_text(c, FACE_MONO, 12, 32, ui_baseline(FACE_MONO, 12, 776, 15), l, G_GRAFITE, 0);
+    if (*r)
+        text_right(c, FACE_MONO, 12, 568, ui_baseline(FACE_MONO, 12, 776, 15), r, G_GRAFITE);
+    canvas_fill(c, 0, 0, a->W, 48, G_CARTA);
+    ui_header(c, a->name, NULL, -1);
+}
+
 static void search_hint(App *a, const char *hint)
 {
     int hw = font_text_width(FACE_MONO, 14, hint);
     font_draw_text(&a->cv, FACE_MONO, 14, (a->W - hw) / 2, ui_baseline(FACE_MONO, 14, 758, 18), hint, G_CENERE, 0);
-}
-
-static void book_result_row(App *a, const LibEntry *e, int y, int focus)
-{
-    Canvas *c = &a->cv;
-    uint8_t ink = focus ? G_CARTA : G_NERO;
-    canvas_fill(c, 16, y, 568, 88, focus ? G_NERO : G_CARTA);
-    cover_draw(c, 36, y + 12, 48, 64, e->title, e->author, e->publisher, 0);
-    canvas_frame(c, 36, y + 12, 48, 64, 2, ink);
-    font_draw_text(c, FACE_SANS_MEDIUM, 20, 100, ui_baseline(FACE_SANS_MEDIUM, 20, y + 18.5f, 26), e->title, ink, 464);
-    font_draw_text(c, FACE_SANS, 16, 100, ui_baseline(FACE_SANS, 16, y + 48.5f, 21), e->author, focus ? G_CARTA : INK_AUTHOR, 464);
 }
 
 static LibEntry *book_search(App *a)
@@ -4305,12 +4324,11 @@ static LibEntry *book_search(App *a)
                            sizeof query) ||
             !query[0])
             return NULL;
-        size_t qn = strlen(query);
         int n = 0;
         LibEntry **found = xcalloc(a->lib.n ? a->lib.n : 1, sizeof *found);
         for (int i = 0; i < a->lib.n; i++) {
             LibEntry *e = &a->lib.e[i];
-            if (find_ci(e->title, strlen(e->title), query, qn, 0) || find_ci(e->author, strlen(e->author), query, qn, 0))
+            if (book_matches(e->title, e->author, query))
                 found[n++] = e;
         }
         log_msg("search: '%s' %d books", query, n);
@@ -4338,49 +4356,47 @@ static LibEntry *book_search(App *a)
             }
             continue; /* back to the keyboard, the words stay */
         }
-        /* "2 · risultati" */
-        int sel = 0, shown = -1;
+        /* "2 · risultati": the grid, 12 cells a page; up, down, left and right stay on the full cells */
+        int page = 0, sel = 0, redraw = 1, npages = page_count(n, GRID_PER_PAGE);
         LibEntry *chosen = NULL;
         for (;;) {
-            int page = sel / BS_ROWS;
-            if (page != shown) {
-                canvas_clear(c, G_CARTA);
-                ui_header(c, a->name, NULL, -1);
-                ui_title(c, 48, "Cerca un libro");
-                snprintf(buf, sizeof buf, n == 1 ? "1 libro" : "%d libri", n);
-                text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, 83, 21), buf, G_CENERE);
-                snprintf(buf, sizeof buf, "Risultati per «%s»", query);
-                font_draw_text(c, FACE_SANS, 18, 32, ui_baseline(FACE_SANS, 18, 122, 23), buf, G_NERO, 536);
-                for (int r = 0; r < BS_ROWS && page * BS_ROWS + r < n; r++)
-                    book_result_row(a, found[page * BS_ROWS + r], 161 + r * 88, page * BS_ROWS + r == sel);
-                search_hint(a, "centro per aprire, indietro per cambiare la ricerca");
-                full(a, REFRESH_PARTIAL);
-                shown = page;
+            int start, cnt = page_slice(n, GRID_PER_PAGE, page, &start);
+            if (redraw) {
+                search_page_draw(a, found, n, page, sel, query);
+                full(a, redraw == 2 ? REFRESH_PARTIAL : REFRESH_FULL);
+                redraw = 0;
             }
-            int old = sel;
+            int old = sel, np = page;
             Key k = wait_key(a, NULL);
-            if (k == K_UP)
-                sel = sel > 0 ? sel - 1 : n - 1;
-            else if (k == K_DOWN)
-                sel = sel < n - 1 ? sel + 1 : 0;
-            else if (k == K_NEXT)
-                sel = (page + 1) * BS_ROWS < n ? (page + 1) * BS_ROWS : sel;
-            else if (k == K_PREV)
-                sel = page > 0 ? (page - 1) * BS_ROWS : sel;
-            else if (k == K_SELECT || k == K_RIGHT) {
-                chosen = found[sel];
+            if (k == K_LEFT)
+                sel = sel > 0 ? sel - 1 : sel;
+            else if (k == K_RIGHT)
+                sel = sel + 1 < cnt ? sel + 1 : sel;
+            else if (k == K_UP || k == K_DOWN) {
+                int q = grid_row_move(cnt, GRID_COLS, sel, read_year_step(k));
+                sel = q >= 0 ? q : sel;
+            } else if (k == K_NEXT || k == K_PREV) {
+                np = page_move(page, npages, page_step(k));
+                sel = 0;
+            } else if (k == K_SELECT) {
+                chosen = found[start + sel];
                 break;
-            } else if (k == K_BACK || k == K_LEFT)
+            } else if (k == K_BACK)
                 break;
             else if (k == K_HOME || k == K_MENU || k == K_TIMEOUT || k == K_QUIT) {
                 free(found);
                 return NULL;
             }
-            if (sel / BS_ROWS == shown && sel != old) {
-                book_result_row(a, found[old], 161 + old % BS_ROWS * 88, 0);
-                book_result_row(a, found[sel], 161 + sel % BS_ROWS * 88, 1);
-                display_update(c, (Rect){ 16, 161 + old % BS_ROWS * 88, 568, 88 }, REFRESH_PARTIAL);
-                display_update(c, (Rect){ 16, 161 + sel % BS_ROWS * 88, 568, 88 }, REFRESH_PARTIAL);
+            if (np != page) { /* another page: partial redraw, the cleaning flash every 8th */
+                page = np;
+                redraw = ++moves_pages % 8 == 0 ? 1 : 2;
+            } else if (sel != old) {
+                search_item(a, found, start, old, 0);
+                search_item(a, found, start, sel, 1);
+                for (int w = 0; w < 2; w++) {
+                    Rect r = grid_cell_rect(w ? sel : old, GRID_PAGE_Y);
+                    display_update(&a->cv, (Rect){ r.x - 3, r.y - 3, GRID_W + 8, GRID_H + GRID_CAP + 8 }, REFRESH_PARTIAL);
+                }
             }
         }
         free(found);

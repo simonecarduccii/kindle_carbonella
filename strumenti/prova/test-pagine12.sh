@@ -10,6 +10,12 @@ sr=$(body shelf_run)
 for w in 'page_move(' 'page_step(' ; do
     echo "$sr" | grep -q "$w" || { echo "FALLITO: shelf_run non usa $w"; fail=1; }
 done
+bs="$(body book_search)$(body search_item)$(body search_page_draw)"
+for w in 'grid_book_draw(' 'page_slice(' 'page_move(' 'page_step(' 'page_arrows(' 'grid_row_move(' 'book_matches('; do
+    echo "$bs" | grep -q "$w" || { echo "FALLITO: book_search non usa $w"; fail=1; }
+done
+grep -q 'book_result_row\|BS_ROWS' $f && { echo "FALLITO: resta la lista a righe dei risultati"; fail=1; }
+echo "$bs" | grep -q 'Nessun libro trovato' || { echo "FALLITO: manca \"Nessun libro trovato\""; fail=1; }
 grep -q 'RPAGE_Y 122' $f && { echo "FALLITO: Libri letti ha ancora la sua riga d'inizio, serve GRID_PAGE_Y"; fail=1; }
 [ $fail = 0 ] && echo "test-pagine12.sh: ok"
 exit $fail

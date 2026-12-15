@@ -3290,14 +3290,15 @@ static void finish_ask(App *a, const char *path)
     if (!confirm_popup(a, "Segna come finito?"))
         return;
     time_t now = time(NULL);
-    if (storico_mark_finished(a->data, e->title, e->author ? e->author : "", e->publisher ? e->publisher : "", e->book_pages, now) < 0) {
+    long long when = storico_archived_date(a->data, e->title); /* a date kept by the archive is never overwritten */
+    if (storico_mark_finished(a->data, e->title, e->author ? e->author : "", e->publisher ? e->publisher : "", e->book_pages, when ? when : now) < 0) {
         message(a, "Non salvato", "Non riesco a scrivere lo storico.", REFRESH_PARTIAL);
         input_wait(2500, NULL);
         return;
     }
     e->finished_hist = 1;
     e->percent = 100;
-    e->last_read = now;
+    e->last_read = when ? when : now;
     library_save_positions(&a->lib, a->data); /* the book is read now: 100% */
     log_msg("marked as finished: %s", e->path);
 }
@@ -4072,18 +4073,40 @@ static void goal_step(App *a, int dir)
 static void mark_finished(App *a, LibEntry *e)
 {
     e->percent = 100;
-    e->last_read = time(NULL);
+    long long was = storico_archived_date(a->data, e->title);
+    e->last_read = was ? was : time(NULL);
     library_save_positions(&a->lib, a->data);
     log_msg("marked as finished: %s", e->path);
     message(a, "Salvato come finito", e->title, REFRESH_PARTIAL);
     input_wait(1500, NULL);
 }
 
+/* "Rimuovi dai libri finiti" (Libri letti): asks Si / No. Si: the line of storico.tsv goes to storico_archivio.tsv (nothing is
+ * lost, the finish date stays there), the book is not Finito any more and leaves Libri letti. posizioni.tsv keeps the reading
+ * position (99%, or no line if the book was never opened). Returns 1 if it changed. */
+static int unfinish_book(App *a, LibEntry *e)
+{
+    if (!confirm_popup(a, "Rimuovere dai libri finiti?"))
+        return 0;
+    if (storico_unfinish(a->data, e->title, e->author ? e->author : "", e->last_read > 1 ? e->last_read : 0, time(NULL)) < 0) {
+        message(a, "Non salvato", "Non riesco a scrivere lo storico.", REFRESH_PARTIAL);
+        input_wait(2500, NULL);
+        return 0;
+    }
+    if (!is_ghost(e)) {
+        e->finished_hist = 0;
+        e->percent = e->spine > 0 || e->pos > 0 ? 99 : -1;
+        library_save_positions(&a->lib, a->data);
+    }
+    log_msg("removed from finished books: %s", e->title);
+    return 1;
+}
+
 /* Home menu ("00 Home Menù", the instance in Simone's frame): texts, values and icons exactly as in
  * Figma. 'focus' is the book with the focus in the grid (NULL on a collection).
  * Returns 1 to read the library again, 2 to exit, 0 otherwise. */
 #define DESK_LIMIT 5 /* books Simone chooses; the sixth place is the "Libreria" binder (2 Dec) */
-enum { HM_LEGACY, HM_DESK, HM_LIBRARY };
+enum { HM_LEGACY, HM_DESK, HM_LIBRARY, HM_READ }; /* HM_READ: Libri letti */
 
 /* "Modifica titolo, autore e pagine": the keyboard three times (title, author, pages of the paper edition) starting
  * from the current text. The correction goes in dati/metadati.tsv, the EPUB is never touched. Returns 1 if saved. */
@@ -4114,17 +4137,18 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
     int in_archive = folder && strcmp(folder, ARCHIVE_NAME) == 0;
     /* ids of the rows, in the order of the Figma panels "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6)
      * and, since 2 Dec, "Libreria" 152:3524 and the Home with "Togli dalla scrivania" */
-    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, R_EDIT, R_RESTORE };
+    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, R_EDIT, R_RESTORE, R_UNFINISH };
     /* Brace, passo 1 (Simone, 10 Dec): two sections, fewer rows. "Consigli" is no longer here:
      * it is the top section of the Libreria.
      *   Voto, scrivania, finito, raccolta, archivio (the book with the focus)
      *   [Ordina per,] Impostazioni
      * "Crea nuova raccolta" is the first choice inside "Aggiungi alla raccolta", "Obiettivo giornaliero"
      * is in Impostazioni > Lettura: both left the Home menu. */
-    static const int ORDER[3][10] = {
+    static const int ORDER[4][10] = {
         { R_RATING, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SORT, R_SETTINGS, -1 },
         { R_RATING, R_UNDESK, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
         { R_RATING, R_PUT, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
+        { R_RATING, R_UNFINISH, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 }, /* Libri letti: no desk, "Rimuovi dai libri finiti" */
     };
     int ids[12], n = 0;
     for (int i = 0; i < 10 && ORDER[mode][i] >= 0; i++) {
@@ -4146,6 +4170,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
             steppers |= 1u << i;
             break;
         case R_PUT: rows[i] = (Row){ "Metti sulla scrivania", "", ICON_PLUS }; break;
+        case R_UNFINISH: rows[i] = (Row){ "Rimuovi dai libri finiti", "", ICON_MINUS }; break;
         case R_NEWCOLL: rows[i] = (Row){ "Crea nuova raccolta", "", ICON_PLUS }; break;
         case R_ADDCOLL: rows[i] = (Row){ "Aggiungi alla raccolta", "", ICON_ARROW }; break;
         case R_UNDESK: rows[i] = (Row){ "Togli dalla scrivania", "", ICON_MINUS }; break;
@@ -4234,6 +4259,13 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
                 continue;
             }
             return desk_set(&a->lib, a->data, focus, focus->desk == 0) == 0 ? 1 : changed;
+        case R_UNFINISH:
+            if (!rated) {
+                message(a, "Scegli prima un libro", "Metti il riquadro su una copertina e riapri il menu.", REFRESH_PARTIAL);
+                input_wait(3000, NULL);
+                return changed;
+            }
+            return unfinish_book(a, rated) ? 1 : changed;
         case R_NEWCOLL: return create_collection(a, NULL, 0) ? 1 : changed;
         case R_ADDCOLL: return move_books(a, focus) ? 1 : changed;
         case R_FINISHED:
@@ -4997,7 +5029,7 @@ static int read_run(App *a, int p)
         case K_MENU: {
             LibEntry *e = R.b[pg->start + sel];
             LibEntry *f = !is_ghost(e) ? e : NULL;
-            int m = home_menu(a, f, e, NULL, HM_LIBRARY);
+            int m = home_menu(a, f, e, NULL, HM_READ);
             if (m == 5) {
                 result = GO_READER;
                 goto out;

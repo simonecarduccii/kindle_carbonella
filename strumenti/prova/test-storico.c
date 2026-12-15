@@ -104,6 +104,51 @@ int main(void)
     unlink(path);
     assert(storico_mark_finished(dir, "Solo", "Io", "", 0, oggi) == 1);
     unlink(path);
+
+    /* Rimuovi dai libri finiti: la riga esce da storico.tsv ma finisce intera in storico_archivio.tsv */
+    char arch[300];
+    snprintf(arch, sizeof arch, "%s/storico_archivio.tsv", dir);
+    const char *orig2 = "# commento\nLibro Finto\tAutrice X\tEd X\t2021-03-04\t250\t4\nAltro Finto\tAutore Y\t\t2022-01-02\t90\t0\n";
+    assert(write_file_atomic(path, orig2, strlen(orig2)) == 0);
+    assert(storico_archived_date(dir, "Libro Finto") == 0); /* nessun archivio: nessuna data */
+    long long ora = 1800000000LL; /* 2027-01-15 circa */
+    assert(storico_unfinish(dir, "libro finto", "Autrice X", 0, ora) == 1);
+    d = read_file(path, NULL);
+    assert(!strcmp(d, "# commento\nAltro Finto\tAutore Y\t\t2022-01-02\t90\t0\n")); /* le altre righe identiche */
+    free(d);
+    d = read_file(arch, NULL);
+    char att[300];
+    time_t ta = (time_t)ora;
+    localtime_r(&ta, &tm);
+    snprintf(att, sizeof att, "Libro Finto\tAutrice X\t2021-03-04\t%04d-%02d-%02d\tEd X\t250\t4\n", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+    assert(d && !strcmp(d, att));
+    free(d);
+    assert(storico_archived_date(dir, "Libro Finto") > 0);
+    /* di nuovo finito: se l'archivio ha una data vale quella, non la nuova */
+    long long a1 = storico_archived_date(dir, "LIBRO FINTO");
+    time_t t1 = (time_t)a1;
+    localtime_r(&t1, &tm);
+    assert(tm.tm_year == 121 && tm.tm_mon == 2 && tm.tm_mday == 4);
+    /* una seconda rimozione non sovrascrive la data archiviata e non perde la riga */
+    assert(storico_mark_finished(dir, "Libro Finto", "Autrice X", "Ed X", 250, a1) == 1);
+    assert(storico_unfinish(dir, "Libro Finto", "Autrice X", oggi, ora + 86400) == 1);
+    t1 = (time_t)storico_archived_date(dir, "Libro Finto");
+    localtime_r(&t1, &tm);
+    assert(tm.tm_year == 121 && tm.tm_mon == 2 && tm.tm_mday == 4); /* ancora la prima data */
+    /* libro senza riga nello storico (finito leggendo): archiviato con la data di fine passata, storico intatto */
+    d = read_file(path, NULL);
+    before = strdup(d);
+    free(d);
+    assert(storico_unfinish(dir, "Letto Qui", "Autore Z", a1, ora) == 1);
+    d = read_file(path, NULL);
+    assert(!strcmp(d, before));
+    free(d);
+    free(before);
+    assert(storico_archived_date(dir, "Letto Qui") == a1);
+    snprintf(tmp, sizeof tmp, "%s.tmp", arch);
+    assert(access(tmp, F_OK) != 0);
+    unlink(arch);
+    unlink(path);
     rmdir(dir);
     puts("test-storico ok");
     return 0;

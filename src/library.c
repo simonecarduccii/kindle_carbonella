@@ -417,6 +417,114 @@ int storico_mark_finished(const char *data_dir, const char *title, const char *a
     return rc;
 }
 
+static long long parse_day(const char *s, int *prec);
+static void day_str(long long when, char *out, size_t n)
+{
+    time_t tt = (time_t)when;
+    struct tm tm;
+    localtime_r(&tt, &tm);
+    snprintf(out, n, "%04d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+}
+
+/* "Rimuovi dai libri finiti": the lines of the book leave dati/storico.tsv and go, whole, to dati/storico_archivio.tsv:
+ * title, author, finish day, archive day, publisher, pages, rating (tab separated). Nothing is deleted: the archive
+ * only grows, so the date can come back. A book with no line in the history (finished by reading) is archived with
+ * `finished_when` (0 = no date). Archive first, then the history: a crash in between leaves a copy, never a loss.
+ * Returns 1 done, -1 error. */
+int storico_unfinish(const char *data_dir, const char *title, const char *author, long long finished_when, long long now)
+{
+    char path[1024], apath[1024], key[256], k[256], kk[256], today[16];
+    snprintf(path, sizeof path, "%s/storico.tsv", data_dir);
+    snprintf(apath, sizeof apath, "%s/storico_archivio.tsv", data_dir);
+    title_key(title, key, sizeof key);
+    if (!key[0])
+        return -1;
+    day_str(now, today, sizeof today);
+    size_t len = 0, alen = 0;
+    char *old = read_file(path, &len), *aold = read_file(apath, &alen);
+    if (!old)
+        old = xstrdup("");
+    if (!aold)
+        aold = xstrdup("");
+    size_t cap = len + alen + strlen(title) + strlen(author) + 128;
+    char *out = xcalloc(1, len + 1), *add = xcalloc(1, cap), *w = out, *aw = add;
+    for (const char *p = old; *p;) {
+        const char *nl = strchr(p, '\n');
+        size_t ll = nl ? (size_t)(nl - p) : strlen(p);
+        const char *tab = memchr(p, '\t', ll);
+        size_t tl = tab ? (size_t)(tab - p) : ll;
+        int match = 0;
+        if (p[0] != '#' && tab && tl < sizeof k) {
+            memcpy(k, p, tl);
+            k[tl] = 0;
+            title_key(k, kk, sizeof kk);
+            match = !strcmp(kk, key);
+        }
+        if (match) { /* storico: title, author, publisher, day, pages, rating */
+            char line[1024], *f[7];
+            snprintf(line, sizeof line, "%.*s", (int)(ll < sizeof line - 1 ? ll : sizeof line - 1), p);
+            line[strcspn(line, "\r")] = 0;
+            int nf = split_tsv(line, f, 7);
+            aw += sprintf(aw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", f[0], nf > 1 ? f[1] : "", nf > 3 ? f[3] : "", today,
+                          nf > 2 ? f[2] : "", nf > 4 ? f[4] : "", nf > 5 ? f[5] : "");
+        } else {
+            memcpy(w, p, ll);
+            w += ll;
+            if (nl)
+                *w++ = '\n';
+        }
+        p = nl ? nl + 1 : p + ll;
+    }
+    int rc = 1;
+    if (aw == add) { /* no line in the history */
+        char day[16] = "";
+        if (finished_when > 0)
+            day_str(finished_when, day, sizeof day);
+        aw += sprintf(aw, "%s\t%s\t%s\t%s\t\t\t\n", title, author, day, today);
+    }
+    char *abuf = xcalloc(1, alen + (size_t)(aw - add) + 2);
+    memcpy(abuf, aold, alen);
+    size_t an = alen;
+    if (an && abuf[an - 1] != '\n')
+        abuf[an++] = '\n';
+    memcpy(abuf + an, add, (size_t)(aw - add));
+    an += (size_t)(aw - add);
+    if (write_file_atomic(apath, abuf, an) != 0)
+        rc = -1;
+    else if (w - out != (long)len && write_file_atomic(path, out, (size_t)(w - out)) != 0)
+        rc = -1;
+    free(abuf);
+    free(old);
+    free(aold);
+    free(out);
+    free(add);
+    return rc;
+}
+
+/* The finish day the archive keeps for the book (noon of that day), 0 = none: a book finished again gets this one. */
+long long storico_archived_date(const char *data_dir, const char *title)
+{
+    char apath[1024], key[256], k[256];
+    snprintf(apath, sizeof apath, "%s/storico_archivio.tsv", data_dir);
+    title_key(title, key, sizeof key);
+    char *data = key[0] ? read_file(apath, NULL) : NULL;
+    if (!data)
+        return 0;
+    long long res = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line && !res; line = strtok_r(NULL, "\n", &save)) {
+        char *f[4];
+        if (line[0] == '#' || split_tsv(line, f, 4) < 3)
+            continue;
+        title_key(f[0], k, sizeof k);
+        int prec;
+        if (!strcmp(k, key) && f[2][0])
+            res = parse_day(f[2], &prec);
+    }
+    free(data);
+    return res;
+}
+
 /* Marks the books of the library the history says are finished (same title key, nothing approximate).
  * Returns how many history lines have no book in the library. */
 int library_mark_finished(Library *lib)

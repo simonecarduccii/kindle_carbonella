@@ -485,6 +485,9 @@ void library_ghost(LibEntry *g, const HistEntry *h); /* a history line without i
 int finish_prompt_due(int percent, int finished_hist);
 int storico_mark_finished(const char *data_dir, const char *title, const char *author, const char *publisher,
                           int pages, long long when); /* 1 written, 0 date already there, -1 error */
+int storico_unfinish(const char *data_dir, const char *title, const char *author, long long finished_when,
+                     long long now); /* 1 done (line archived in storico_archivio.tsv), -1 error */
+long long storico_archived_date(const char *data_dir, const char *title); /* day kept by the archive, 0 = none */
 LibEntry *library_find_title(Library *lib, const char *title, const char *author);
 void reading_log(const char *data_dir, const char *path, long long start, long long end, int pages);
 

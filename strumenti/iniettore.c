@@ -3,7 +3,7 @@
  * Uso (sul Kindle):
  *   ./iniettore /tmp/kfifo &        # crea la named pipe se manca e il tastierino virtuale
  *   echo 103 > /tmp/kfifo           # preme e rilascia "su"
- * Codici ammessi: 103 su, 108 giù, 105 sinistra, 106 destra, 28 invio, 102 Home, 139 Menu, 1 indietro.
+ * Codici ammessi: 103 su, 108 giù, 105 sinistra, 106 destra, 28 invio, 102 Home, 139 Menu, 1 indietro, 190 tastiera, 191 e 193 pagina.
  * Gli altri sono ignorati e scritti su stderr. SIGTERM: chiude il dispositivo ed esce.
  * Compilazione: make iniettore  (build/iniettore, ARM statico).
  */

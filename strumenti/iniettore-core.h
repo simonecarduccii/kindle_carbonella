@@ -7,7 +7,7 @@ enum { EV_SINC = 0, EV_TASTO = 1 };   /* valori di EV_SYN / EV_KEY del kernel */
 struct evento { int tipo, codice, valore; };
 
 /* su, giù, sinistra, destra, invio, Home, Menu, indietro */
-static const int TASTI_AMMESSI[] = {103, 108, 105, 106, 28, 102, 139, 1};
+static const int TASTI_AMMESSI[] = {103, 108, 105, 106, 28, 102, 139, 1, 190, 191, 193};
 #define N_AMMESSI ((int)(sizeof TASTI_AMMESSI / sizeof *TASTI_AMMESSI))
 
 static int codice_ammesso(int c) {

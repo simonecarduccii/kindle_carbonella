@@ -4102,7 +4102,7 @@ static int unfinish_book(App *a, LibEntry *e)
 
 /* Home menu ("00 Home Menù", the instance in Simone's frame): texts, values and icons exactly as in
  * Figma. 'focus' is the book with the focus in the grid (NULL on a collection).
- * Returns 1 to read the library again, 2 to exit, 0 otherwise. */
+ * Returns 1 if something changed (same screen, same place), HM_RESCAN to read the library again, 2 to exit, 0 otherwise. */
 #define DESK_LIMIT 5 /* books Simone chooses; the sixth place is the "Libreria" binder (2 Dec) */
 
 /* "Modifica titolo, autore e pagine": the keyboard three times (title, author, pages of the paper edition) starting
@@ -4290,7 +4290,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
             int r2 = settings_run(a);
             if (submenu_closed(r2)) /* Menu or Back inside the settings: one level up, the menu stays open */
                 continue;
-            return r2 == 2 ? 2 : r2 == 3 ? 3 : r2 == 4 ? 4 : r2 == 1 ? 1 : changed;
+            return r2 == 2 ? 2 : r2 == 3 ? 3 : r2 == 4 ? 4 : r2 == 1 ? HM_RESCAN : changed;
         }
         case PANEL_END: return k == K_HOME ? changed : 2;
         default: return changed;
@@ -5040,9 +5040,30 @@ static int read_run(App *a, int p)
                 result = GO_EXIT;
                 goto out;
             }
-            if (m == 1) {
+            if (m == HM_RESCAN) {
                 result = GO_LIBRARY;
                 goto out;
+            }
+            if (m == 1) { /* rated, finished, edited...: the list again, same book (else the same place) */
+                const char *tt = pg->n ? R.b[pg->start + sel]->title : "";
+                char title[200];
+                snprintf(title, sizeof title, "%s", tt);
+                rlist_free(&R);
+                rlist_build(a, &R);
+                if (R.np == 0)
+                    goto out;
+                free(yrs);
+                yrs = xcalloc(R.np + 1, sizeof *yrs);
+                for (int q = 0; q < R.np; q++)
+                    yrs[q] = R.pg[q].year;
+                if (p >= R.np)
+                    p = R.np - 1;
+                if (sel >= R.pg[p].n)
+                    sel = R.pg[p].n - 1;
+                for (int q = 0; q < R.np; q++)
+                    for (int j = 0; j < R.pg[q].n; j++)
+                        if (!strcmp(R.b[R.pg[q].start + j]->title, title))
+                            p = q, sel = j;
             }
             redraw = 1;
             continue;
@@ -5634,14 +5655,11 @@ static int shelf_run(App *a, int home, LibEntry *focus)
                 result = r != -1 ? r : GO_LIBRARY;
                 goto out;
             }
-            if (m == 1 && f) { /* the list is already up to date (library_metadata_set): the grid is drawn again */
-                focus = f;
-            }
             if (m == 2) {
                 result = GO_EXIT;
                 goto out;
             }
-            if (m == 1 && !f) {
+            if (m == HM_RESCAN) {
                 result = GO_LIBRARY;
                 goto out;
             }
@@ -5725,8 +5743,8 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
                     }
                     continue;
                 }
-                if (m) {
-                    result = m == 1 ? GO_LIBRARY : GO_EXIT;
+                if (menu_leaves(m)) {
+                    result = m == 2 ? GO_EXIT : GO_LIBRARY;
                     break;
                 }
             }
@@ -5809,8 +5827,8 @@ static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus)
                 result = GO_LIBRARY; /* books may have left the archive: read the library again */
                 goto out;
             }
-            if (m) {
-                result = m == 1 ? GO_LIBRARY : GO_EXIT;
+            if (menu_leaves(m)) {
+                result = m == 2 ? GO_EXIT : GO_LIBRARY;
                 goto out;
             }
             /* the order may have changed */

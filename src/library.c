@@ -345,6 +345,12 @@ int submenu_closed(int result)
     return result == 0;
 }
 
+/* What a screen does with home_menu's result: 0 closed, 1 something changed (same screen, same place), 2 exit, 6 rescan. */
+int menu_leaves(int m)
+{
+    return m == 2 || m == HM_RESCAN;
+}
+
 int home_menu_ids(int mode, int finished, int *ids)
 {
     static const int ORDER[4][8] = {

@@ -9,6 +9,7 @@
  *   letture.tsv    reading sessions (start, end, pages): the base for the "Obiettivi" screen
  *   pagine_carta.tsv  (optional) pages of the paper edition, wins over the copy shipped with Carbonella
  *   cartacei.tsv   (optional) Simone's paper books at home: titolo, autore, editore, pagine, ISBN, dove
+ *   metadati.tsv   (optional) title/author corrected on the Kindle: percorso, titolo, autore (win over the EPUB)
  *   scrivania.tsv  (optional) the books in evidence on the Home, in order: titolo, autore
  *   storico.tsv    (optional) books read before Carbonella: titolo, autore, editore, finito il
  *                  (AAAA-MM-GG, or AAAA-MM, or AAAA), pagine, voto (0-5), ISBN
@@ -23,6 +24,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 static void add_entry(Library *lib, const char *path, const struct stat *st)
 {
@@ -435,6 +437,83 @@ int rating_set(const char *data_dir, LibEntry *e, int rating2)
     free(buf);
     if (rc == 0)
         e->rating2 = rating2;
+    return rc == 0 ? 0 : -1;
+}
+
+/* metadati.tsv: percorso <TAB> titolo <TAB> autore. The last line of a book wins; both fields empty = restored. */
+void metadata_apply(Library *lib, const char *data_dir)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/metadati.tsv", data_dir);
+    char *data = read_file(path, NULL);
+    if (!data)
+        return;
+    char **lt = xcalloc(lib->n + 1, sizeof(char *)), **la = xcalloc(lib->n + 1, sizeof(char *));
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "\r")] = 0;
+        char *f[3];
+        if (line[0] == '#' || split_tsv(line, f, 3) < 3)
+            continue;
+        LibEntry *e = library_find(lib, f[0]);
+        if (e) { /* the last line of a book wins as a whole (also over an earlier title it no longer has) */
+            lt[e - lib->e] = f[1];
+            la[e - lib->e] = f[2];
+        }
+    }
+    for (int i = 0; i < lib->n; i++) {
+        LibEntry *e = &lib->e[i];
+        e->edited = lt[i] && (lt[i][0] || la[i][0]); /* both empty = restored: the scan has the EPUB's values */
+        if (e->edited && lt[i][0]) {
+            free(e->title);
+            e->title = xstrdup(lt[i]);
+        }
+        if (e->edited && la[i][0]) {
+            free(e->author);
+            e->author = xstrdup(la[i]);
+        }
+    }
+    free(lt);
+    free(la);
+    free(data);
+}
+
+/* Appends the book's line (title/author, or both empty to restore). 0 = done, -1 = could not write. */
+int metadata_set(const char *data_dir, const char *bpath, const char *title, const char *author)
+{
+    char path[1024], t[512], au[512];
+    snprintf(path, sizeof path, "%s/metadati.tsv", data_dir);
+    snprintf(t, sizeof t, "%s", title ? title : "");
+    snprintf(au, sizeof au, "%s", author ? author : "");
+    sanitize(t);
+    sanitize(au);
+    char *old = read_file(path, NULL);
+    if (old) { /* dated copy, once a day: the file only grows, so the first of the day is enough */
+        char bak[1100], day[16];
+        time_t now = time(NULL);
+        strftime(day, sizeof day, "%Y%m%d", localtime(&now));
+        snprintf(bak, sizeof bak, "%s.%s.bak", path, day);
+        if (access(bak, F_OK) != 0 && write_file_atomic(bak, old, strlen(old)) != 0) {
+            free(old);
+            return -1;
+        }
+    }
+    size_t ol = old ? strlen(old) : 0;
+    size_t cap = ol + strlen(bpath) + strlen(t) + strlen(au) + 256, n = 0;
+    char *buf = xmalloc(cap);
+    if (!old)
+        n += snprintf(buf + n, cap - n, "# Titoli e autori corretti sul Kindle: percorso<TAB>titolo<TAB>autore. Vince l'ultima riga del libro;\n"
+                                        "# campi vuoti = ripristinato (si torna ai dati dell'EPUB). Non cancellare righe.\n");
+    else {
+        memcpy(buf, old, ol);
+        n = ol;
+        if (n && buf[n - 1] != '\n')
+            buf[n++] = '\n';
+    }
+    n += snprintf(buf + n, cap - n, "%s\t%s\t%s\n", bpath, t, au);
+    free(old);
+    int rc = write_file_atomic(path, buf, n);
+    free(buf);
     return rc == 0 ? 0 : -1;
 }
 
@@ -976,6 +1055,7 @@ void library_scan(Library *lib, const char *books_dir, const char *data_dir, con
     print_pages_load(lib, path);
     snprintf(path, sizeof path, "%s/pagine_carta.tsv", data_dir);
     print_pages_load(lib, path);
+    metadata_apply(lib, data_dir); /* corrected titles win; the cache above keeps the EPUB's */
     history_load(lib, data_dir);
 
     /* sorting moves the entries: remember which book each history line points to, by its path */

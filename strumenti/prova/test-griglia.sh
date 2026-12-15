@@ -42,5 +42,11 @@ echo "$sd" | awk '/it->coll == 2/{a=1} /it->coll == 3/{a=0} /else if \(it->coll\
 echo "$home" | grep -q 'desk_cell_rect(' || { echo "FALLITO: layout_home non usa desk_cell_rect"; fail=1; }
 gb=$(awk '/^static void grid_book_draw\(.*\)$/{n++} n==1&&/^}/{exit} n==1' $f)
 echo "$gb" | grep -q 'tile_caption_pos(' || { echo "FALLITO: pagine a sinistra e % a destra senza tile_caption_pos"; fail=1; }
+# copertine piccole: shelf_run (aperta dalla Scrivania) non deve azzerare g_desk/g_shelf all'uscita, ma ripristinarli
+# a quelli della schermata che l'ha aperta, o la Scrivania al ritorno si ridisegna con la cella a 4 colonne
+sr=$(awk '/^static int shelf_run\(.*\)$/{n++} n==1&&/^}/{exit} n==1' $f)
+echo "$sr" | grep -q 'g_desk = 0;' && { echo "FALLITO: shelf_run azzera g_desk all'uscita (la Scrivania torna con copertine piccole)"; fail=1; }
+echo "$sr" | grep -q 'g_desk = prev_desk;' || { echo "FALLITO: shelf_run non ripristina g_desk all'uscita"; fail=1; }
+echo "$sr" | grep -q 'g_shelf = prev_shelf;' || { echo "FALLITO: shelf_run non ripristina g_shelf all'uscita"; fail=1; }
 [ $fail = 0 ] && echo "test-griglia.sh: ok"
 exit $fail

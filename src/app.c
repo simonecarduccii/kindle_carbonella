@@ -5400,6 +5400,7 @@ static int shelf_run(App *a, int home, LibEntry *focus)
     int result = -1, scroll = 0, moves = 0, redraw = 1, sel = 0, nbooks = 0, want_tab = -1;
     SLayout L = { 0 };
     int mode_changed = 1;
+    int prev_shelf = g_shelf, prev_desk = g_desk; /* the desk opens the shelf: it gets its own mode back on return */
     if (!home)
         g_sect = 0;
     g_shelf = !home;
@@ -5622,8 +5623,8 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             }
     }
 out:
-    g_shelf = 0;
-    g_desk = 0;
+    g_shelf = prev_shelf;
+    g_desk = prev_desk;
     sl_free(&L);
     return result;
 }

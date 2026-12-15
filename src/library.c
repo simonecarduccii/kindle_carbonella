@@ -9,7 +9,8 @@
  *   letture.tsv    reading sessions (start, end, pages): the base for the "Obiettivi" screen
  *   pagine_carta.tsv  (optional) pages of the paper edition, wins over the copy shipped with Carbonella
  *   cartacei.tsv   (optional) Simone's paper books at home: titolo, autore, editore, pagine, ISBN, dove
- *   metadati.tsv   (optional) title/author corrected on the Kindle: percorso, titolo, autore (win over the EPUB)
+ *   pagine.tsv     (optional) paper pages per book: percorso, pagine, fonte (strumenti/pagine.py)
+ *   metadati.tsv   (optional) title/author/pages corrected on the Kindle: percorso, titolo, autore, pagine (win over the EPUB)
  *   scrivania.tsv  (optional) the books in evidence on the Home, in order: titolo, autore
  *   storico.tsv    (optional) books read before Carbonella: titolo, autore, editore, finito il
  *                  (AAAA-MM-GG, or AAAA-MM, or AAAA), pagine, voto (0-5), ISBN
@@ -309,6 +310,291 @@ void title_key(const char *s, char *out, size_t n)
     }
 }
 
+/* A history line without its EPUB as an entry of the lists: finished by definition (the tick comes from the history). */
+void library_ghost(LibEntry *g, const HistEntry *h)
+{
+    g->path = (char *)"";
+    g->title = h->title;
+    g->author = h->author;
+    g->publisher = h->publisher ? h->publisher : (char *)"";
+    g->print_edition = (char *)"";
+    g->percent = 100;
+    g->finished_hist = 1;
+    g->last_read = h->finished_at;
+    g->print_pages = h->pages;
+    g->rating2 = h->rating2;
+}
+
+/* "Segna come finito?" only from this far on, and never for a book the history already has as finished. */
+int finish_prompt_due(int percent, int finished_hist)
+{
+    return percent >= FINISH_PROMPT_PERCENT && !finished_hist;
+}
+
+/* Selection once the menu is closed and the screen is made again: the book with the frame, else the same place. */
+int menu_sel_after(int sel, int n, int found)
+{
+    if (found >= 0)
+        return found;
+    return sel < n ? sel : n > 0 ? n - 1 : 0;
+}
+
+/* A submenu (Impostazioni) closed with Menu or Back returns 0: the menu under it stays open. */
+int submenu_closed(int result)
+{
+    return result == 0;
+}
+
+/* What a screen does with home_menu's result: 0 closed, 1 something changed (same screen, same place), 2 exit, 6 rescan. */
+int menu_leaves(int m)
+{
+    return m == 2 || m == HM_RESCAN;
+}
+
+int home_menu_ids(int mode, int finished, int *ids)
+{
+    static const int ORDER[4][8] = {
+        { R_RATING, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SORT, R_SETTINGS, -1 },
+        { R_RATING, R_UNDESK, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
+        { R_RATING, R_PUT, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
+        { R_RATING, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 }, /* Libri letti: no desk */
+    };
+    int n = 0;
+    for (int i = 0; ORDER[mode][i] >= 0; i++)
+        ids[n++] = ORDER[mode][i] == R_FINISHED && finished ? R_UNFINISH : ORDER[mode][i];
+    return n;
+}
+
+int shelf_menu_ids(int paper, int *ids)
+{
+    ids[0] = SM_SEARCH;
+    ids[1] = SM_SWITCH;
+    if (paper)
+        return 2;
+    ids[2] = SM_ADVICE;
+    ids[3] = SM_SHOWREAD;
+    return 4;
+}
+
+const char *shelf_menu_label(int id, int paper)
+{
+    switch (id) {
+    case SM_SEARCH: return "Cerca un libro";
+    case SM_SWITCH: return paper ? "Passa alla libreria digitale" : "Passa alla libreria cartacea";
+    case SM_ADVICE: return "Consigliami dei libri";
+    default: return "Mostra libri già letti";
+    }
+}
+
+int shelf_visible(int finished, int show_read) { return show_read || !finished; }
+
+/* Puts the book in dati/storico.tsv as finished on day `when`: a new line, or the date of a line that has none.
+ * A later date replaces an older one of the same line, never a second line. Every other line stays byte for byte; written atomically.
+ * Returns 1 written, 0 nothing to do, -1 error. */
+int storico_mark_finished(const char *data_dir, const char *title, const char *author, const char *publisher,
+                          int pages, long long when)
+{
+    char path[1024], key[256], k[256], kk[256];
+    snprintf(path, sizeof path, "%s/storico.tsv", data_dir);
+    title_key(title, key, sizeof key);
+    if (!key[0])
+        return -1;
+    time_t tt = (time_t)when;
+    struct tm tm;
+    localtime_r(&tt, &tm);
+    char day[16];
+    snprintf(day, sizeof day, "%04d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+    size_t len = 0;
+    char *old = read_file(path, &len);
+    if (!old) {
+        old = xstrdup("");
+        len = 0;
+    }
+    size_t cap = len + strlen(title) + strlen(author) + strlen(publisher) + 128;
+    char *out = xcalloc(1, cap), *w = out;
+    int found = 0;
+    for (const char *p = old; *p;) {
+        const char *nl = strchr(p, '\n');
+        size_t ll = nl ? (size_t)(nl - p) : strlen(p);
+        const char *end = p + ll;
+        const char *tab = memchr(p, '\t', ll);
+        size_t tl = tab ? (size_t)(tab - p) : ll;
+        int match = 0;
+        if (p[0] != '#' && tab && tl < sizeof k) {
+            memcpy(k, p, tl);
+            k[tl] = 0;
+            title_key(k, kk, sizeof kk);
+            match = !strcmp(kk, key);
+        }
+        if (match && !found) {
+            const char *f[4] = { p, 0, 0, 0 }; /* start of fields 0..3 */
+            int nf = 1;
+            for (const char *q = p; q < end && nf < 4; q++)
+                if (*q == '\t')
+                    f[nf++] = q + 1;
+            const char *f4 = 0; /* start of the rest, from field 4 on */
+            if (nf == 4) {
+                const char *q = f[3];
+                while (q < end && *q != '\t')
+                    q++;
+                /* a full date that is today or later stays; an older or partial one becomes `day` (one finished line per book) */
+                if (q - f[3] == 10 && strncmp(f[3], day, 10) >= 0) {
+                    free(old);
+                    free(out);
+                    return 0;
+                }
+                f4 = q;
+            }
+            found = 1;
+            size_t head = (nf == 4 ? (size_t)(f[3] - p) : ll);
+            memcpy(w, p, head);
+            w += head;
+            for (int i = nf; i < 4; i++) /* pad the missing fields up to the date */
+                *w++ = '\t';
+            w += sprintf(w, "%s", day);
+            if (f4) {
+                memcpy(w, f4, (size_t)(end - f4));
+                w += end - f4;
+            }
+        } else {
+            memcpy(w, p, ll);
+            w += ll;
+        }
+        if (nl)
+            *w++ = '\n';
+        p = nl ? nl + 1 : end;
+    }
+    if (!found) {
+        if (w > out && w[-1] != '\n')
+            *w++ = '\n';
+        w += sprintf(w, "%s\t%s\t%s\t%s\t%d\t0\n", title, author, publisher, day, pages > 0 ? pages : 0);
+    }
+    int rc = write_file_atomic(path, out, (size_t)(w - out)) == 0 ? 1 : -1;
+    free(old);
+    free(out);
+    return rc;
+}
+
+int library_finish(Library *lib, const char *data_dir, LibEntry *e, long long now)
+{
+    if (storico_mark_finished(data_dir, e->title, e->author ? e->author : "", e->publisher ? e->publisher : "",
+                              e->book_pages, now) < 0)
+        return -1;
+    e->finished_hist = 1;
+    e->percent = 100;
+    e->last_read = now;
+    library_save_positions(lib, data_dir);
+    return 0;
+}
+
+static long long parse_day(const char *s, int *prec);
+static void day_str(long long when, char *out, size_t n)
+{
+    time_t tt = (time_t)when;
+    struct tm tm;
+    localtime_r(&tt, &tm);
+    snprintf(out, n, "%04d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+}
+
+/* "Rimuovi dai libri finiti": the lines of the book leave dati/storico.tsv and go, whole, to dati/storico_archivio.tsv:
+ * title, author, finish day, archive day, publisher, pages, rating (tab separated). Nothing is deleted: the archive
+ * only grows, so the date can come back. A book with no line in the history (finished by reading) is archived with
+ * `finished_when` (0 = no date). Archive first, then the history: a crash in between leaves a copy, never a loss.
+ * Returns 1 done, -1 error. */
+int storico_unfinish(const char *data_dir, const char *title, const char *author, long long finished_when, long long now)
+{
+    char path[1024], apath[1024], key[256], k[256], kk[256], today[16];
+    snprintf(path, sizeof path, "%s/storico.tsv", data_dir);
+    snprintf(apath, sizeof apath, "%s/storico_archivio.tsv", data_dir);
+    title_key(title, key, sizeof key);
+    if (!key[0])
+        return -1;
+    day_str(now, today, sizeof today);
+    size_t len = 0, alen = 0;
+    char *old = read_file(path, &len), *aold = read_file(apath, &alen);
+    if (!old)
+        old = xstrdup("");
+    if (!aold)
+        aold = xstrdup("");
+    size_t cap = len + alen + strlen(title) + strlen(author) + 128;
+    char *out = xcalloc(1, len + 1), *add = xcalloc(1, cap), *w = out, *aw = add;
+    for (const char *p = old; *p;) {
+        const char *nl = strchr(p, '\n');
+        size_t ll = nl ? (size_t)(nl - p) : strlen(p);
+        const char *tab = memchr(p, '\t', ll);
+        size_t tl = tab ? (size_t)(tab - p) : ll;
+        int match = 0;
+        if (p[0] != '#' && tab && tl < sizeof k) {
+            memcpy(k, p, tl);
+            k[tl] = 0;
+            title_key(k, kk, sizeof kk);
+            match = !strcmp(kk, key);
+        }
+        if (match) { /* storico: title, author, publisher, day, pages, rating */
+            char line[1024], *f[7];
+            snprintf(line, sizeof line, "%.*s", (int)(ll < sizeof line - 1 ? ll : sizeof line - 1), p);
+            line[strcspn(line, "\r")] = 0;
+            int nf = split_tsv(line, f, 7);
+            aw += sprintf(aw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", f[0], nf > 1 ? f[1] : "", nf > 3 ? f[3] : "", today,
+                          nf > 2 ? f[2] : "", nf > 4 ? f[4] : "", nf > 5 ? f[5] : "");
+        } else {
+            memcpy(w, p, ll);
+            w += ll;
+            if (nl)
+                *w++ = '\n';
+        }
+        p = nl ? nl + 1 : p + ll;
+    }
+    int rc = 1;
+    if (aw == add) { /* no line in the history */
+        char day[16] = "";
+        if (finished_when > 0)
+            day_str(finished_when, day, sizeof day);
+        aw += sprintf(aw, "%s\t%s\t%s\t%s\t\t\t\n", title, author, day, today);
+    }
+    char *abuf = xcalloc(1, alen + (size_t)(aw - add) + 2);
+    memcpy(abuf, aold, alen);
+    size_t an = alen;
+    if (an && abuf[an - 1] != '\n')
+        abuf[an++] = '\n';
+    memcpy(abuf + an, add, (size_t)(aw - add));
+    an += (size_t)(aw - add);
+    if (write_file_atomic(apath, abuf, an) != 0)
+        rc = -1;
+    else if (w - out != (long)len && write_file_atomic(path, out, (size_t)(w - out)) != 0)
+        rc = -1;
+    free(abuf);
+    free(old);
+    free(aold);
+    free(out);
+    free(add);
+    return rc;
+}
+
+/* The finish day the archive keeps for the book (noon of that day), 0 = none: a book finished again gets this one. */
+long long storico_archived_date(const char *data_dir, const char *title)
+{
+    char apath[1024], key[256], k[256];
+    snprintf(apath, sizeof apath, "%s/storico_archivio.tsv", data_dir);
+    title_key(title, key, sizeof key);
+    char *data = key[0] ? read_file(apath, NULL) : NULL;
+    if (!data)
+        return 0;
+    long long res = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line && !res; line = strtok_r(NULL, "\n", &save)) {
+        char *f[4];
+        if (line[0] == '#' || split_tsv(line, f, 4) < 3)
+            continue;
+        title_key(f[0], k, sizeof k);
+        int prec;
+        if (!strcmp(k, key) && f[2][0])
+            res = parse_day(f[2], &prec);
+    }
+    free(data);
+    return res;
+}
+
 /* Marks the books of the library the history says are finished (same title key, nothing approximate).
  * Returns how many history lines have no book in the library. */
 int library_mark_finished(Library *lib)
@@ -427,8 +713,8 @@ void ratings_apply(Library *lib, const char *data_dir)
     free(data);
 }
 
-/* Rating typed on the Kindle: rewrites the book's line in dati/voti.tsv (0 = no vote, kept as a line so it
- * also beats the history's stars). storico.tsv is never touched. */
+/* Rating typed on the Kindle: rewrites the book's line in dati/voti.tsv. "No vote" (0) is never written as a 0:
+ * the field is left empty, which still beats the history's stars. storico.tsv is never touched. */
 int rating_set(const char *data_dir, LibEntry *e, int rating2)
 {
     if (rating2 < 0 || rating2 > 10)
@@ -443,7 +729,7 @@ int rating_set(const char *data_dir, LibEntry *e, int rating2)
     char *buf = xmalloc(cap);
     if (!old)
         n += snprintf(buf + n, cap - n, "# Voti dati sul Kindle, in mezzi punti (7 = 3,5 stelle); battono lo storico.\n"
-                                        "# titolo<TAB>autore<TAB>voto 0..10<TAB>percorso (la chiave; titolo e autore valgono solo per le righe vecchie)\n");
+                                        "# titolo<TAB>autore<TAB>voto 1..10 (vuoto = nessun voto)<TAB>percorso (la chiave; titolo e autore valgono solo per le righe vecchie)\n");
     char *save = NULL;
     for (char *line = old ? strtok_r(old, "\n", &save) : NULL; line; line = strtok_r(NULL, "\n", &save)) {
         if (line[0] != '#') {
@@ -461,7 +747,10 @@ int rating_set(const char *data_dir, LibEntry *e, int rating2)
         }
         n += snprintf(buf + n, cap - n, "%s\n", line);
     }
-    n += snprintf(buf + n, cap - n, e->path ? "%s\t%s\t%d\t%s\n" : "%s\t%s\t%d\n", e->title, e->author, rating2, e->path); /* 0 too: "no vote" beats the history */
+    char num[8] = "";
+    if (rating2)
+        snprintf(num, sizeof num, "%d", rating2);
+    n += snprintf(buf + n, cap - n, e->path ? "%s\t%s\t%s\t%s\n" : "%s\t%s\t%s\n", e->title, e->author, num, e->path);
     free(old);
     int rc = write_file_atomic(path, buf, n);
     free(buf);
@@ -470,10 +759,36 @@ int rating_set(const char *data_dir, LibEntry *e, int rating2)
     return rc == 0 ? 0 : -1;
 }
 
-/* metadati.tsv: percorso <TAB> titolo <TAB> autore. The last line of a book wins; both fields empty = restored. */
+/* pagine.tsv (from strumenti/pagine.py): percorso <TAB> pagine <TAB> fonte. A missing or empty value is no pages. */
+static void book_pages_load(Library *lib, const char *data_dir)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/pagine.tsv", data_dir);
+    char *data = read_file(path, NULL);
+    if (!data)
+        return;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "\r")] = 0;
+        char *f[3];
+        if (line[0] == '#' || split_tsv(line, f, 3) < 2)
+            continue;
+        LibEntry *e = library_find(lib, f[0]);
+        int n = atoi(f[1]);
+        if (e && n > 0 && n < 100000)
+            e->book_pages = n;
+    }
+    free(data);
+}
+
+/* metadati.tsv: percorso <TAB> titolo <TAB> autore [<TAB> pagine]. The last line of a book wins; all fields empty
+ * = restored (the pages too: pagine.tsv or none). */
 void metadata_apply(Library *lib, const char *data_dir)
 {
     char path[1024];
+    for (int i = 0; i < lib->n; i++)
+        lib->e[i].book_pages = 0;
+    book_pages_load(lib, data_dir);
     for (int i = 0; i < lib->n; i++) {
         LibEntry *e = &lib->e[i];
         if (e->epub_title) { /* second run on the same list: start again from the EPUB's own values */
@@ -490,21 +805,26 @@ void metadata_apply(Library *lib, const char *data_dir)
     if (!data)
         return;
     char **lt = xcalloc(lib->n + 1, sizeof(char *)), **la = xcalloc(lib->n + 1, sizeof(char *));
+    int *lp = xcalloc(lib->n + 1, sizeof(int));
     char *save = NULL;
     for (char *line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         line[strcspn(line, "\r")] = 0;
-        char *f[3];
-        if (line[0] == '#' || split_tsv(line, f, 3) < 3)
+        char *f[4];
+        int nf = line[0] == '#' ? 0 : split_tsv(line, f, 4);
+        if (nf < 3)
             continue;
         LibEntry *e = library_find(lib, f[0]);
         if (e) { /* the last line of a book wins as a whole (also over an earlier title it no longer has) */
             lt[e - lib->e] = f[1];
             la[e - lib->e] = f[2];
+            lp[e - lib->e] = nf >= 4 && atoi(f[3]) > 0 && atoi(f[3]) < 100000 ? atoi(f[3]) : 0;
         }
     }
     for (int i = 0; i < lib->n; i++) {
         LibEntry *e = &lib->e[i];
-        e->edited = lt[i] && (lt[i][0] || la[i][0]); /* both empty = restored: the scan has the EPUB's values */
+        e->edited = lt[i] && (lt[i][0] || la[i][0] || lp[i]); /* all empty = restored: the scan has the EPUB's values */
+        if (e->edited && lp[i])
+            e->book_pages = lp[i];
         if (e->edited && lt[i][0]) {
             free(e->title);
             e->title = xstrdup(lt[i]);
@@ -516,11 +836,12 @@ void metadata_apply(Library *lib, const char *data_dir)
     }
     free(lt);
     free(la);
+    free(lp);
     free(data);
 }
 
-/* Appends the book's line (title/author, or both empty to restore). 0 = done, -1 = could not write. */
-int metadata_set(const char *data_dir, const char *bpath, const char *title, const char *author)
+/* Appends the book's line (title/author/pages, or all empty to restore; pages <= 0 = none). 0 = done, -1 = could not write. */
+int metadata_set(const char *data_dir, const char *bpath, const char *title, const char *author, int pages)
 {
     char path[1024], t[512], au[512];
     snprintf(path, sizeof path, "%s/metadati.tsv", data_dir);
@@ -543,15 +864,18 @@ int metadata_set(const char *data_dir, const char *bpath, const char *title, con
     size_t cap = ol + strlen(bpath) + strlen(t) + strlen(au) + 256, n = 0;
     char *buf = xmalloc(cap);
     if (!old)
-        n += snprintf(buf + n, cap - n, "# Titoli e autori corretti sul Kindle: percorso<TAB>titolo<TAB>autore. Vince l'ultima riga del libro;\n"
-                                        "# campi vuoti = ripristinato (si torna ai dati dell'EPUB). Non cancellare righe.\n");
+        n += snprintf(buf + n, cap - n, "# Titoli, autori e pagine corretti sul Kindle: percorso<TAB>titolo<TAB>autore<TAB>pagine. Vince l'ultima riga del libro;\n"
+                                        "# campi vuoti = ripristinato (si torna ai dati dell'EPUB e di pagine.tsv). Non cancellare righe.\n");
     else {
         memcpy(buf, old, ol);
         n = ol;
         if (n && buf[n - 1] != '\n')
             buf[n++] = '\n';
     }
-    n += snprintf(buf + n, cap - n, "%s\t%s\t%s\n", bpath, t, au);
+    if (pages > 0)
+        n += snprintf(buf + n, cap - n, "%s\t%s\t%s\t%d\n", bpath, t, au, pages);
+    else
+        n += snprintf(buf + n, cap - n, "%s\t%s\t%s\t\n", bpath, t, au);
     free(old);
     int rc = write_file_atomic(path, buf, n);
     free(buf);
@@ -560,9 +884,9 @@ int metadata_set(const char *data_dir, const char *bpath, const char *title, con
 
 /* metadata_set + on success the list in memory takes the new title/author at once (no rescan). On failure the
  * file and the list stay as they were. */
-int library_metadata_set(Library *lib, const char *data_dir, const char *bpath, const char *title, const char *author)
+int library_metadata_set(Library *lib, const char *data_dir, const char *bpath, const char *title, const char *author, int pages)
 {
-    int rc = metadata_set(data_dir, bpath, title, author);
+    int rc = metadata_set(data_dir, bpath, title, author, pages);
     if (rc == 0)
         metadata_apply(lib, data_dir);
     return rc;

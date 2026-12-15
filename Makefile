@@ -11,7 +11,7 @@
 #   make avvia      avvia Brace sul Kindle via SSH (come dal menu KUAL)
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
-#   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore), barra della Libreria, metadati.tsv
+#   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore), titoli e colonne della Libreria, metadati.tsv
 #   make clean
 #
 # Serve Zig come cross-compilatore (su Mac: brew install zig).
@@ -60,7 +60,27 @@ build/test-copertine: strumenti/prova/test-copertine.c src/copertina.c src/canva
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-copertine.c src/copertina.c src/canvas.c src/util.c -lm
 
-# Test host della barra della Libreria (titolo a capo, stato) e del confronto 3 / 4 colonne con i font veri.
+# Test host delle copertine disegnate (nero puro nei testi e nei toni scuri, nessuno spostamento di grigio).
+build/test-copertine-disegnate: strumenti/prova/test-copertine-disegnate.c src/ui.c src/copertina.c src/font.c src/canvas.c src/util.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-copertine-disegnate.c src/ui.c src/copertina.c src/font.c src/canvas.c src/util.c -lm
+
+# Test host della griglia unica (4 colonne, una sola cella per Libreria e Letti) e controllo che app.c abbia un solo componente.
+build/test-griglia: strumenti/prova/test-griglia.c src/copertina.c src/canvas.c src/util.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-griglia.c src/copertina.c src/canvas.c src/util.c -lm
+
+# Test host delle pagine fisse da 12 (Libreria, Libri letti, ricerca) e della ricerca per titolo o autore.
+build/test-pagine12: strumenti/prova/test-pagine12.c src/copertina.c src/canvas.c src/util.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-pagine12.c src/copertina.c src/canvas.c src/util.c -lm
+
+# Test host del menu della Libreria, del filtro dei libri già letti e della preferenza.
+build/test-libreria: strumenti/prova/test-libreria.c src/library.c src/copertina.c src/canvas.c src/util.c src/epub.c $(HDR) $(MINIZ)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-libreria.c src/library.c src/copertina.c src/canvas.c src/util.c src/epub.c $(MINIZ) -lm
+
+# Test host dei titoli della Libreria (2 righe) e del confronto 3 / 4 colonne con i font veri.
 build/test-barra: strumenti/prova/test-barra.c src/copertina.c src/font.c src/canvas.c src/util.c $(HDR)
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-barra.c src/copertina.c src/font.c src/canvas.c src/util.c -lm
@@ -75,14 +95,46 @@ build/test-metadati: strumenti/prova/test-metadati.c src/library.c src/util.c sr
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-metadati.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
 
-test: build/test-voti build/test-tema build/test-copertine build/test-storico build/test-barra build/test-metadati
+build/test-menu-toggle: strumenti/prova/test-menu-toggle.c src/library.c src/util.c src/epub.c $(HDR) $(MINIZ)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-menu-toggle.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
+
+build/test-menu-voto: strumenti/prova/test-menu-voto.c src/library.c src/util.c src/epub.c $(HDR) $(MINIZ)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-menu-voto.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
+
+build/test-menu-stato: strumenti/prova/test-menu-stato.c src/library.c src/util.c src/epub.c $(HDR) $(MINIZ)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-menu-stato.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
+
+# Test host del colore degli autori (nero massimo 0x00, pixel più scuro letto con i font veri).
+build/test-autori: strumenti/prova/test-autori.c src/font.c src/canvas.c src/util.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-autori.c src/font.c src/canvas.c src/util.c -lm
+
+test: build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-pagine12 build/test-storico build/test-barra build/test-metadati build/test-autori build/test-libreria
+	./build/test-libreria
+	sh strumenti/prova/test-libreria.sh
 	./build/test-metadati
+	./build/test-menu-toggle
+	./build/test-menu-voto
+	./build/test-menu-stato
+	! grep -rn "Salva come finito\|Salvato come finito" src
 	./build/test-storico
 	./build/test-voti
 	./build/test-tema
 	./build/test-copertine
+	./build/test-copertine-disegnate
+	./build/test-griglia
+	./build/test-pagine12
+	sh strumenti/prova/test-pagine12.sh
+	sh strumenti/prova/test-barra-pagine.sh
+	sh strumenti/prova/test-griglia.sh
+	sh strumenti/prova/test-consigli.sh
+	./build/test-autori
+	sh strumenti/prova/test-autori.sh
 	./build/test-barra
-	python3 -m unittest tests.test_copertine_kindle
+	python3 -m unittest tests.test_copertine_kindle tests.test_pagine
 	sh strumenti/prova/test-nome.sh
 
 # A quick tour with the books of the Figma Home: grid, Home menu (new collection with the on-screen

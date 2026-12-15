@@ -30,16 +30,19 @@ int main(void)
         CHECK(tema_rgb(TEMA_INK(i)) == TEMA_TONO(i), "inchiostro logico del grigio %d mostra %02X invece di %02X", i,
               tema_rgb(TEMA_INK(i)), TEMA_TONO(i));
 
-    /* i token dell'interfaccia sono grigi della scala */
-    const uint8_t tok[] = { G_CARTA, G_LEGGERO, G_VELO, G_FUMO, G_SMOG, G_CENERE, G_GRAFITE, G_NERO };
+    /* i token dell'interfaccia sono grigi della scala (G_NERO è l'ultimo: 254, mostrato #1A1A1A) */
+    const uint8_t tok[] = { G_CARTA, G_LEGGERO, G_VELO, G_FUMO, G_SMOG, G_CENERE, G_GRAFITE };
     for (unsigned i = 0; i < sizeof tok; i++)
         CHECK(tok[i] % 17 == 0, "token %u (%d) fuori dalla scala", i, tok[i]);
 
-    /* nessun valore, nemmeno dall'antialiasing o dalle copertine, arriva allo schermo puro */
-    for (int v = 0; v < 256; v++) {
+    /* eccezione voluta: solo l'inchiostro 255 (testi della Libreria, copertine) arriva allo schermo come nero puro 0;
+     * ogni altro valore, antialiasing compreso, resta nel tema e mai bianco puro */
+    CHECK(G_NERO_PURO == 255 && tema_rgb(G_NERO_PURO) == 0x00, "nero puro mostra %02X", tema_rgb(G_NERO_PURO));
+    for (int v = 0; v < 255; v++) {
         uint8_t g = tema_rgb((uint8_t)v);
         CHECK(g != 0xFF && g != 0x00, "l'inchiostro %d mostra il grigio puro %02X", v, g);
         CHECK(g <= 0xFA && g >= 0x1A, "l'inchiostro %d esce dal tema (%02X)", v, g);
+        CHECK(v == 0 || g <= tema_rgb((uint8_t)(v - 1)), "inchiostro %d più chiaro del precedente", v);
     }
 
     if (fails)

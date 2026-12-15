@@ -1,0 +1,60 @@
+Archivio: sezione "Consigli" della Libreria di Brace (non compilato).
+Era: la fila di copertine "Consigli" in cima alla Libreria Kindle, letta da dati/consigli.tsv (scritto sul Mac da strumenti/consigli.py).
+Ripristino: git show cde3aa2:src/app.c  (cerca advice_load e il blocco "Consigli" in layout_shelf); commit da cui ripristinarlo: cde3aa2.
+dati/consigli.tsv e strumenti/consigli.py non sono stati toccati.
+
+===== advice_load (src/app.c @ cde3aa2) =====
+/* "Consigli" (Simone, 9 Dec 2026): the books dati/consigli.tsv suggests (title <TAB> author <TAB> reason),
+ * written on the Mac by strumenti/consigli.py. Nothing is computed here, no network. They are the top
+ * section of the Libreria (Simone, 15 Dec): only books already on the Kindle and not read. */
+#define ADV_MAX 5
+typedef struct {
+    char title[160], author[120], reason[240];
+    LibEntry *book;
+} Advice;
+
+static int advice_load(App *a, Advice *v)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/consigli.tsv", a->data);
+    char *data = read_file(path, NULL);
+    if (!data)
+        return 0;
+    int n = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(data, "\n", &save); line && n < ADV_MAX; line = strtok_r(NULL, "\n", &save)) {
+        line[strcspn(line, "\r")] = 0;
+        char *f[3] = { line, NULL, NULL };
+        int nf = 1;
+        for (char *t = line; nf < 3 && (t = strchr(t, '\t')); nf++) {
+            *t++ = 0;
+            f[nf] = t;
+        }
+        if (line[0] == '#' || nf < 2 || !f[0][0])
+            continue;
+        snprintf(v[n].title, sizeof v[n].title, "%s", f[0]);
+        snprintf(v[n].author, sizeof v[n].author, "%s", f[1]);
+        snprintf(v[n].reason, sizeof v[n].reason, "%s", f[2] ? f[2] : "");
+        v[n].book = library_find_title(&a->lib, f[0], f[1]);
+        n++;
+    }
+    free(data);
+    return n;
+}
+
+===== blocco in layout_shelf (src/app.c @ cde3aa2) =====
+    /* "Consigli": one row of up to 4 covers from dati/consigli.tsv, then the rest moves down */
+    Advice adv[ADV_MAX];
+    int na = advice_load(a, adv), nr = 0, off = 0;
+    for (int i = 0; i < na && nr < GRID_COLS; i++)
+        if (adv[i].book && !is_ghost(adv[i].book) && adv[i].book->percent < 100) {
+            if (nr == 0)
+                sl_deco(L, 2, 185, "Consigli", "");
+            char cap[48];
+            surname_display(adv[i].book->author, cap, sizeof cap);
+            sl_small(L, adv[i].book, nr++, 215, cap, 0);
+        }
+    if (nr) {
+        off = GRID_PITCH + 29;
+        sl_deco(L, 2, 185 + off - 33, "Tutti i libri", "");
+    }

@@ -322,3 +322,24 @@ int settings_save(const Settings *s, const char *path, const char *header)
     free(buf);
     return rc;
 }
+
+/* Case-insensitive for ASCII letters; accented letters must match exactly. */
+const char *find_ci(const char *hay, size_t hn, const char *needle, size_t nn, size_t from)
+{
+    for (size_t i = from; i + nn <= hn; i++) {
+        size_t j = 0;
+        while (j < nn) {
+            unsigned char x = (unsigned char)hay[i + j], y = (unsigned char)needle[j];
+            if (x >= 'A' && x <= 'Z')
+                x += 32;
+            if (y >= 'A' && y <= 'Z')
+                y += 32;
+            if (x != y)
+                break;
+            j++;
+        }
+        if (j == nn)
+            return hay + i;
+    }
+    return NULL;
+}

@@ -54,7 +54,7 @@ Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Brace da KUA
 - [ ] Ogni copertina è intera (nessun taglio), in proporzione, in basso a sinistra del riquadro, con un bordino grigio sottile visibile anche sulle copertine chiare.
 
 ## Libreria: barra in basso e 3 colonne (Brace, passo 3)
-- [ ] Libreria > Libreria Kindle: 3 colonne di copertine. Nessuna barra in basso. Ogni copertina è alta uguale, larga secondo la sua proporzione, centrata nella cella, mai tagliata, con il bordino grigio; titoli, autori, intestazione e sezioni sono nero puro; i neri delle copertine sono neri veri.
+- [ ] Libreria > Libreria Kindle: 3 colonne di copertine. Nessuna barra in basso. Ogni copertina (disegnata da Brace, le originali non si usano più) è alta uguale, larga 3:4, centrata nella cella, mai tagliata, con il bordino grigio; titoli, autori, intestazione e sezioni sono nero puro; testi e fasce scure delle copertine sono nero vero, uguali per ogni libro dello stesso editore.
 
 ## Modifica autore e titolo (Brace, passo 4)
 - [ ] Libreria > Menu su un libro > "Modifica autore e titolo": scrivi il titolo, "Avanti", scrivi l'autore, "Fatto": barra e griglia mostrano i nuovi dati, `dati/metadati.tsv` ha la riga e c'è la copia `.bak` del giorno; "Ripristina autore e titolo" riporta i dati dell'EPUB e lascia la riga vuota nel file.

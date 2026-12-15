@@ -531,17 +531,16 @@ int cover_model_for(const char *title, const char *author, const char *publisher
 typedef struct {
     Canvas *c;
     float ox, oy, s; /* origin of the 600 x 800 model and scale */
-    int d;           /* v1.0: shift of every grey of the cover, in ink (steps of 17 = one e-ink grey) */
     uint32_t seed;   /* v1.0: seed of the illustration, from title and author */
 } Model;
 
-/* Every grey of a cover moves by the same d: background, panels, illustration and text together, so
- * the contrast between them stays the same (Simone, 2026-11-17: "le sfumature di grigio, mantenendo
- * sempre lo stesso contrasto"). Only pure black and pure white can be clamped. */
+/* Dark tones of a drawn cover (G_GRAFITE and darker: the black texts, the dark bands, the Sellerio ground) are
+ * pure black (ink 255 = 0 on screen); no grey moves from one book to another (Simone, Dec 2026: the shift of
+ * the greys, "cover_shift", is gone). The lighter greys stay as they are. */
 static uint8_t mink(const Model *m, int ink)
 {
-    ink += m->d;
-    return (uint8_t)(ink < 0 ? 0 : ink > 255 ? 255 : ink);
+    (void)m;
+    return (uint8_t)(ink >= G_GRAFITE ? G_NERO_PURO : ink);
 }
 
 static float tracked_width(Face f, int size, float track, const char *s, size_t len)
@@ -957,12 +956,6 @@ static uint32_t cover_seed(const char *t, const char *au)
     return h;
 }
 
-static int cover_shift(int model, uint32_t seed)
-{
-    int step = (int)((seed >> 24) % 3) * 17;
-    return model == M_SELLERIO ? step : model == M_BOMPIANI ? 0 : -step;
-}
-
 /* For the test sheet: "Einaudi · onde · -1" (model, motif, grey step). */
 void cover_describe(const char *title, const char *author, const char *publisher, char *out, size_t n)
 {
@@ -971,7 +964,7 @@ void cover_describe(const char *title, const char *author, const char *publisher
     int model = cover_model_for(title, author, publisher);
     uint32_t seed = cover_seed(t, au), r = seed | 1;
     int motif = (int)(rnd(&r) % N_MOTIFS);
-    snprintf(out, n, "%s · %s · %+d", NAMES[model], MOTIFS[motif], cover_shift(model, seed) / 17);
+    snprintf(out, n, "%s · %s · %+d", NAMES[model], MOTIFS[motif], 0);
 }
 
 /* Draws the cover of a book in the box (x, y, w, h). border: width of a black outline (0 = none);
@@ -999,12 +992,9 @@ void cover_draw(Canvas *c, float x, float y, float w, float h, const char *title
 
     /* all models are 600 x 800, the screen: 1:1 in standby, scaled in the Home (172 x 229) */
     float s = w / 600 < h / 800 ? w / 600 : h / 800;
-    /* v1.0: the greys move together by 0, 1 or 2 e-ink steps, chosen by the book: darker for Sellerio
-     * (its white text gets a touch of grey), lighter for the others (black text a touch of grey);
-     * Bompiani stays on pure white. The seed also chooses the illustration. */
+    /* the seed chooses the illustration */
     uint32_t h1 = cover_seed(t, au);
-    int d = cover_shift(model, h1);
-    Model m = { c, x + (w - 600 * s) / 2, y + (h - 800 * s) / 2, s, d, h1 };
+    Model m = { c, x + (w - 600 * s) / 2, y + (h - 800 * s) / 2, s, h1 };
     static const uint8_t BG[N_MODELS] = { G_GRAFITE, G_VELO, G_VELO, G_LEGGERO, G_CARTA, G_VELO };
     canvas_fill(c, ix, iy, iw, ih, mink(&m, BG[model]));
     switch (model) {

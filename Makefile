@@ -60,6 +60,11 @@ build/test-copertine: strumenti/prova/test-copertine.c src/copertina.c src/canva
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-copertine.c src/copertina.c src/canvas.c src/util.c -lm
 
+# Test host delle copertine disegnate (nero puro nei testi e nei toni scuri, nessuno spostamento di grigio).
+build/test-copertine-disegnate: strumenti/prova/test-copertine-disegnate.c src/ui.c src/copertina.c src/font.c src/canvas.c src/util.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-copertine-disegnate.c src/ui.c src/copertina.c src/font.c src/canvas.c src/util.c -lm
+
 # Test host dei titoli della Libreria (2 righe) e del confronto 3 / 4 colonne con i font veri.
 build/test-barra: strumenti/prova/test-barra.c src/copertina.c src/font.c src/canvas.c src/util.c $(HDR)
 	@mkdir -p build
@@ -75,12 +80,13 @@ build/test-metadati: strumenti/prova/test-metadati.c src/library.c src/util.c sr
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-metadati.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
 
-test: build/test-voti build/test-tema build/test-copertine build/test-storico build/test-barra build/test-metadati
+test: build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-storico build/test-barra build/test-metadati
 	./build/test-metadati
 	./build/test-storico
 	./build/test-voti
 	./build/test-tema
 	./build/test-copertine
+	./build/test-copertine-disegnate
 	./build/test-barra
 	python3 -m unittest tests.test_copertine_kindle
 	sh strumenti/prova/test-nome.sh

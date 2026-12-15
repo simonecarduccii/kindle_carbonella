@@ -318,13 +318,11 @@ static void message(App *a, const char *title, const char *line2, RefreshKind ki
 
 /* ------------------------------------------------------------ standby */
 
-/* Copertina originale pre-generata (<base>/copertine/<id>.g4 o .m4) se c'è, altrimenti quella disegnata. */
+/* Copertina disegnata da Brace nel riquadro (x, y, w, h), a risoluzione piena (mai una copia ridotta). Le copertine
+ * originali dell'EPUB (.g4 / .m4, src/copertina.c) non si usano più. */
 static void book_cover(App *a, const LibEntry *e, float x, float y, float w, float h)
 {
-    char dir[560];
-    snprintf(dir, sizeof dir, "%s/copertine", a->base);
-    if (!cover_file_draw(&a->cv, dir, e->path, x, y, w, h, NULL))
-        cover_draw(&a->cv, x, y, w, h, e->title, e->author, e->publisher, 0);
+    cover_draw(&a->cv, x, y, w, h, e->title, e->author, e->publisher, 0);
 }
 
 /* The Kindle is going to sleep: the cover of the book full screen (Simone's design); when it
@@ -5231,20 +5229,15 @@ static void layout_shelf(App *a, SLayout *L)
 
 static int w_title(const char *t) { return font_text_width(FACE_SANS, 14, t); }
 
-/* Libreria: copertina intera (mai ritagliata), alta quanto il riquadro (x, y, w, h), larga in proporzione alla
- * copertina vera e centrata nella cella; bordino grigio attorno alla copertina, perché le chiare non si confondano
- * con la carta. Se la copertina è più larga della cella si scala per intero (resta centrata). */
+/* Libreria: copertina disegnata a risoluzione piena, alta quanto il riquadro (x, y, w, h), larga 3:4 come i modelli
+ * (600 x 800), centrata nella cella e mai tagliata; bordino grigio attorno. Se la larghezza non basta si scala
+ * per intero. */
 static void grid_cover(App *a, const LibEntry *e, int x, int y, int w, int h)
 {
-    char dir[560];
-    Rect r;
-    snprintf(dir, sizeof dir, "%s/copertine", a->base);
-    if (!cover_file_draw(&a->cv, dir, e->path, x, y, w, h, &r)) {
-        int cw, ch;
-        cover_fit(w, h, 160, 232, &cw, &ch); /* la copertina disegnata è 160 x 232 */
-        r = (Rect){ x + (w - cw) / 2, y + (h - ch) / 2, cw, ch };
-        cover_draw(&a->cv, r.x, r.y, r.w, r.h, e->title, e->author, e->publisher, 0);
-    }
+    int cw, ch;
+    cover_fit(w, h, 600, 800, &cw, &ch);
+    Rect r = { x + (w - cw) / 2, y + (h - ch) / 2, cw, ch };
+    cover_draw(&a->cv, r.x, r.y, r.w, r.h, e->title, e->author, e->publisher, 0);
     canvas_frame(&a->cv, r.x, r.y, r.w, r.h, 1, G_SMOG);
 }
 
@@ -5286,7 +5279,7 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         folder_binders_sized(a, x + 4, yy + 4 + 1.5f, SM_W - 8, SM_H - 11);
         canvas_noclip(c);
     } else
-        grid_cover(a, it->e, x + 4, yy + 4, SM_W - 8, SM_H - 8);
+        grid_cover(a, it->e, x, yy + 4, SM_W, SM_H - 8); /* altezza fissa 216, larghezza 162 su 168 */
     if (!it->coll && it->e && it->e->finished_hist) { /* finished (storico.tsv): a small tick in the corner */
         int bx = x + SM_W - 4 - 22, by = yy + 4;
         canvas_fill(c, bx, by, 22, 22, G_CARTA);

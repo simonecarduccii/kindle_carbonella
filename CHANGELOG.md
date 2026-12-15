@@ -6,7 +6,8 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 
 **Libreria: copertine centrate, barra tolta, testi neri (15 dicembre, non ancora installato)**
 - Ogni copertina ha la stessa altezza, la larghezza della sua proporzione, è centrata nella cella e mai tagliata. La barra in basso della Libreria è tolta. I testi della Libreria e i neri delle copertine sono nero puro (eccezione voluta al tema, solo lì).
-- **Cambia il formato** di `.g4` e `.m4`: 8 byte di intestazione (larghezza e altezza reali) e poi i pixel. Le copertine vecchie non si leggono più (si vede la copertina disegnata): vanno rigenerate sul Mac con `strumenti/copertine_kindle.py`, dagli originali dell'EPUB, e ricopiate (con backup di `copertine/`).
+- **Aggiornamento:** le copertine originali dell'EPUB non si usano più (sul Kindle sono archiviate): la Libreria e la Home mostrano solo le copertine disegnate da Brace, a risoluzione piena, 3:4, alte quanto la cella (216 px, larghe 162) e mai tagliate. I testi e i toni scuri di quelle copertine sono nero puro e non c'è più lo spostamento di grigio per libro. Il lettore dei `.g4`/`.m4` resta nel codice ma non è usato.
+- (Storico di questa PR) **Cambia il formato** di `.g4` e `.m4`: 8 byte di intestazione (larghezza e altezza reali) e poi i pixel. Le copertine vecchie non si leggono più (si vede la copertina disegnata): vanno rigenerate sul Mac con `strumenti/copertine_kindle.py`, dagli originali dell'EPUB, e ricopiate (con backup di `copertine/`).
 
 **Modifica e Ripristina del titolo si vedono subito (15 dicembre, non ancora installato)**
 - Dopo "Modifica autore e titolo" o "Ripristina" la Libreria mostra subito il titolo nuovo, senza riavviare Brace. Se la scrittura di `metadati.tsv` fallisce, la lista resta com'era e compare il messaggio. Nessun cambio di formato dei file.

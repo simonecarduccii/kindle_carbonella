@@ -70,6 +70,37 @@ int main(void)
           page_count(13, 12), page_count(25, 12));
     /* tasti di pagina: avanti +1, indietro -1, mai oltre la prima e l'ultima; gli altri tasti non cambiano pagina */
     CHECK(page_step(K_NEXT) == 1 && page_step(K_PREV) == -1 && page_step(K_UP) == 0 && page_step(K_SELECT) == 0, "tasti");
+    /* Libri letti per annata: su e giù cambiano SEMPRE anno (mai la pagina dello stesso anno), i tasti di pagina cambiano pagina */
+    CHECK(read_year_step(K_UP) == -1 && read_year_step(K_DOWN) == 1 && read_year_step(K_NEXT) == 0 && read_year_step(K_PREV) == 0 &&
+              read_year_step(K_LEFT) == 0, "read_year_step");
+    {
+        const int y[] = { 2024, 2024, 2023, 2022, 2022, -1 }; /* pagine: 2024 in due, 2023, 2022 in due, senza data */
+        CHECK(year_page(y, 6, 0, 1) == 2 && year_page(y, 6, 1, 1) == 2, "giù da 2024: %d %d", year_page(y, 6, 0, 1), year_page(y, 6, 1, 1));
+        CHECK(year_page(y, 6, 2, -1) == 0 && year_page(y, 6, 4, -1) == 2, "su: %d %d", year_page(y, 6, 2, -1), year_page(y, 6, 4, -1));
+        CHECK(year_page(y, 6, 3, 1) == 5 && year_page(y, 6, 4, 1) == 5, "giù da 2022: %d %d", year_page(y, 6, 3, 1), year_page(y, 6, 4, 1));
+        CHECK(year_page(y, 6, 0, -1) == -1 && year_page(y, 6, 1, -1) == -1, "su dal primo anno: nessun anno (la scrivania)");
+        CHECK(year_page(y, 6, 5, 1) == -1, "giù dall'ultimo anno: nessun anno");
+    }
+    /* intestazione "2024 · 14 libri · 1/2": niente "(02)", l'indicatore solo se l'anno ha più pagine */
+    char h[64];
+    read_header(2024, 14, 1, 2, h, sizeof h);
+    CHECK(!strcmp(h, "2024 · 14 libri · 1/2"), "intestazione: '%s'", h);
+    read_header(2024, 9, 1, 1, h, sizeof h);
+    CHECK(!strcmp(h, "2024 · 9 libri"), "una pagina: '%s'", h);
+    read_header(2023, 1, 1, 1, h, sizeof h);
+    CHECK(!strcmp(h, "2023 · 1 libro"), "un libro: '%s'", h);
+    read_header(-1, 3, 2, 3, h, sizeof h);
+    CHECK(!strcmp(h, "Senza data · 3 libri · 2/3"), "senza data: '%s'", h);
+    /* in fondo: "seguente ›" a destra se c'è una pagina dopo, "‹ precedente" a sinistra se ce n'è una prima, niente se la pagina è una */
+    char pv[24], nx[24];
+    page_arrows(1, 2, pv, nx, sizeof pv);
+    CHECK(!pv[0] && !strcmp(nx, "seguente ›"), "prima pagina: '%s' '%s'", pv, nx);
+    page_arrows(2, 3, pv, nx, sizeof pv);
+    CHECK(!strcmp(pv, "‹ precedente") && !strcmp(nx, "seguente ›"), "pagina di mezzo: '%s' '%s'", pv, nx);
+    page_arrows(3, 3, pv, nx, sizeof pv);
+    CHECK(!strcmp(pv, "‹ precedente") && !nx[0], "ultima: '%s' '%s'", pv, nx);
+    page_arrows(1, 1, pv, nx, sizeof pv);
+    CHECK(!pv[0] && !nx[0], "una pagina sola: nessun segnale");
     CHECK(page_move(0, 3, 1) == 1 && page_move(2, 3, 1) == 2 && page_move(0, 3, -1) == 0 && page_move(2, 3, -1) == 1 &&
               page_move(0, 1, 1) == 0, "cambio pagina");
     char ind[16];

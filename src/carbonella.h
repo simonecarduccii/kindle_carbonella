@@ -248,6 +248,12 @@ int page_count(int n, int per_page);
 int page_step(Key k);
 int page_move(int page, int pages, int step);
 void page_indicator(int page1, int pages, char *out, size_t n);
+/* Libri letti per annata: su (-1) e giù (+1) cambiano sempre anno, gli altri tasti 0; year_page = la prima pagina dell'anno
+ * vicino (dir -1 più recente, +1 più vecchio) tra le pagine con gli anni year[0..np), o -1 se non c'è. */
+int read_year_step(Key k);
+int year_page(const int *year, int np, int p, int dir);
+void read_header(int year, int nbooks, int part, int parts, char *out, size_t n); /* "2024 · 14 libri · 1/2" */
+void page_arrows(int page1, int pages, char *prev, char *next, size_t n);          /* "‹ precedente" / "seguente ›" */
 Rect grid_cell_rect_n(int cols, int i, int y0); /* la cella i (da 0, per righe di `cols`) con la prima riga a y0 */
 #define grid_cell_rect(i, y0) grid_cell_rect_n(GRID_COLS, i, y0)
 Rect cover_cell_rect_n(int w, int h, int x, int y); /* dove si disegna la copertina nella cella (x, y) w x h: la cella intera */

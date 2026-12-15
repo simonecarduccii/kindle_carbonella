@@ -27,5 +27,11 @@ grep -q 'grid_book_draw(a, it->e, x, yy, g_desk ? DESK_COLS : GRID_COLS, focus, 
 grep -q '^static void grid_book_draw(App \*a, const LibEntry \*e, int x, int y, int cols, int focus, int show_percent)$' $f || { echo "FALLITO: grid_book_draw senza il parametro cols"; fail=1; }
 echo "$home" | grep -q 'DESK_COLS' || { echo "FALLITO: layout_home non usa DESK_COLS"; fail=1; }
 echo "$home" | grep -q 'GRID_COLS' && { echo "FALLITO: layout_home usa ancora GRID_COLS"; fail=1; }
+# Libri letti: su e giù cambiano anno (year_page), mai riga o pagina dello stesso anno; i tasti di pagina restano nell'anno
+run=$(awk '/^static int read_run\(/{n=1} n&&/^}/{exit} n' $f)
+echo "$run" | grep -q 'year_page(' || { echo "FALLITO: read_run non cambia anno con su e giù (year_page)"; fail=1; }
+echo "$run" | grep -q 'sel -= GRID_COLS\|sel + GRID_COLS' && { echo "FALLITO: su e giù muovono ancora le righe"; fail=1; }
+echo "$run" | grep -q 'page_move(pg->part - 1, pg->parts' || { echo "FALLITO: i tasti di pagina non restano nell'anno"; fail=1; }
+grep -q 'rpage_title' $f && { echo "FALLITO: resta il vecchio titolo con (N)"; fail=1; }
 [ $fail = 0 ] && echo "test-griglia.sh: ok"
 exit $fail

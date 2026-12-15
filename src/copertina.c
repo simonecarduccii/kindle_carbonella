@@ -139,6 +139,45 @@ void page_indicator(int page1, int pages, char *out, size_t n)
         snprintf(out, n, "%d/%d", page1, pages);
 }
 
+int read_year_step(Key k)
+{
+    return k == K_UP ? -1 : k == K_DOWN ? 1 : 0;
+}
+
+int year_page(const int *year, int np, int p, int dir)
+{
+    if (p < 0 || p >= np || !dir)
+        return -1;
+    int q = p;
+    while (q >= 0 && q < np && year[q] == year[p])
+        q += dir;
+    if (q < 0 || q >= np)
+        return -1;
+    while (q > 0 && year[q - 1] == year[q]) /* going up lands on the first page of that year */
+        q--;
+    return q;
+}
+
+void read_header(int year, int nbooks, int part, int parts, char *out, size_t n)
+{
+    char y[16], ind[16];
+    if (year < 0)
+        snprintf(y, sizeof y, "Senza data");
+    else
+        snprintf(y, sizeof y, "%d", year);
+    page_indicator(part, parts, ind, sizeof ind);
+    if (nbooks != 1)
+        snprintf(out, n, "%s · %d libri%s%s", y, nbooks, ind[0] ? " · " : "", ind);
+    else
+        snprintf(out, n, "%s · 1 libro%s%s", y, ind[0] ? " · " : "", ind);
+}
+
+void page_arrows(int page1, int pages, char *prev, char *next, size_t n)
+{
+    snprintf(prev, n, "%s", pages > 1 && page1 > 1 ? "‹ precedente" : "");
+    snprintf(next, n, "%s", pages > 1 && page1 < pages ? "seguente ›" : "");
+}
+
 /* La copertina disegnata (600 x 800) scalata per intero nella cella della griglia, centrata: è la cella intera. */
 Rect cover_cell_rect_n(int cw, int ch, int x, int y)
 {

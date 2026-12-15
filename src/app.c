@@ -4755,19 +4755,6 @@ static int rpage_count_year(const RList *R, int year)
     return n;
 }
 
-static void rpage_title(const RPage *pg, char *out, size_t n)
-{
-    char y[16];
-    if (pg->year < 0)
-        snprintf(y, sizeof y, "Senza data");
-    else
-        snprintf(y, sizeof y, "%d", pg->year);
-    if (pg->parts > 1 && pg->part > 1)
-        snprintf(out, n, "Libri letti · %s (%d)", y, pg->part);
-    else
-        snprintf(out, n, "Libri letti · %s", y);
-}
-
 #define RPAGE_Y 122 /* the first row of the grid of a page */
 
 static void rpage_item_pos(int i, int *x, int *y)
@@ -4792,37 +4779,18 @@ static void rpage_draw(App *a, const RList *R, int p, int sel)
     const RPage *pg = &R->pg[p];
     canvas_clear(c, G_CARTA);
     canvas_noclip(c);
-    char title[64], cnt[24];
-    rpage_title(pg, title, sizeof title);
-    int ny = rpage_count_year(R, pg->year);
-    snprintf(cnt, sizeof cnt, ny == 1 ? "1 libro" : "%d libri", ny);
+    char title[64];
+    read_header(pg->year, rpage_count_year(R, pg->year), pg->part, pg->parts, title, sizeof title);
     ui_title(c, 41, title);
-    text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, 41 + 35, 21), cnt, G_CENERE);
     canvas_fill(c, 32, 108, 536, 2, G_NERO);
     for (int i = 0; i < pg->n; i++)
         rpage_draw_item(a, R, pg, i, i == sel);
-    char l[40] = "", r[40] = "";
-    if (p == 0)
-        snprintf(l, sizeof l, "↑ scrivania");
-    else if (R->pg[p - 1].year < 0)
-        snprintf(l, sizeof l, "↑ Senza data");
-    else
-        snprintf(l, sizeof l, "↑ %d", R->pg[p - 1].year);
-    if (p + 1 < R->np) {
-        if (R->pg[p + 1].year < 0)
-            snprintf(r, sizeof r, "↓ Senza data");
-        else
-            snprintf(r, sizeof r, "↓ %d", R->pg[p + 1].year);
-    }
-    font_draw_text(c, FACE_MONO, 12, 32, ui_baseline(FACE_MONO, 12, 776, 15), l, G_GRAFITE, 0);
-    char ind[16]; /* "1/3": the part of the year, only when the year has more than one page */
-    page_indicator(pg->part, pg->parts, ind, sizeof ind);
-    if (*ind)
-        font_draw_text(c, FACE_MONO, 12, (a->W - font_text_width(FACE_MONO, 12, ind)) / 2, ui_baseline(FACE_MONO, 12, 776, 15), ind, G_GRAFITE, 0);
-    if (*r) {
-        int w = font_text_width(FACE_MONO, 12, r);
-        font_draw_text(c, FACE_MONO, 12, 568 - w, ui_baseline(FACE_MONO, 12, 776, 15), r, G_GRAFITE, 0);
-    }
+    char l[24], r[24]; /* bottom: "‹ precedente" on the left, "seguente ›" on the right, only when that page exists */
+    page_arrows(pg->part, pg->parts, l, r, sizeof l);
+    if (*l)
+        font_draw_text(c, FACE_MONO, 12, 32, ui_baseline(FACE_MONO, 12, 776, 15), l, G_GRAFITE, 0);
+    if (*r)
+        font_draw_text(c, FACE_MONO, 12, 568 - font_text_width(FACE_MONO, 12, r), ui_baseline(FACE_MONO, 12, 776, 15), r, G_GRAFITE, 0);
     canvas_fill(c, 0, 0, a->W, 48, G_CARTA);
     home_header(a, NULL);
 }
@@ -4922,6 +4890,9 @@ static int read_run(App *a, int p)
         return -1;
     }
     int result = -1, sel = 0, redraw = 1;
+    int *yrs = xcalloc(R.np + 1, sizeof *yrs);
+    for (int q = 0; q < R.np; q++)
+        yrs[q] = R.pg[q].year;
     if (p >= R.np)
         p = R.np - 1;
     for (;;) {
@@ -4933,35 +4904,26 @@ static int read_run(App *a, int p)
         }
         int raw, old = sel, np = p;
         Key k = wait_key(a, &raw);
-        int col = sel % GRID_COLS, row = sel / GRID_COLS, lastrow = (pg->n - 1) / GRID_COLS;
         switch (k) {
         case K_LEFT: sel = sel > 0 ? sel - 1 : sel; break;
         case K_RIGHT: sel = sel + 1 < pg->n ? sel + 1 : sel; break;
-        case K_UP:
-            if (row > 0)
-                sel -= GRID_COLS;
-            else if (p > 0) {
-                np = p - 1;
-                int lr = (R.pg[np].n - 1) / GRID_COLS;
-                sel = lr * GRID_COLS + col < R.pg[np].n ? lr * 5 + col : R.pg[np].n - 1;
-            } else {
-                result = -1;
+        case K_UP: /* up and down always change year, never the page of the same year */
+        case K_DOWN: {
+            int q = year_page(yrs, R.np, p, read_year_step(k));
+            if (q >= 0) {
+                np = q;
+                sel = 0;
+            } else if (k == K_UP) {
+                result = -1; /* above the latest year: the desk */
                 goto out;
             }
             break;
-        case K_DOWN:
-            if (row < lastrow)
-                sel = sel + GRID_COLS < pg->n ? sel + GRID_COLS : pg->n - 1;
-            else if (p + 1 < R.np) {
-                np = p + 1;
-                sel = col < R.pg[np].n ? col : R.pg[np].n - 1;
-            }
-            break;
-        case K_NEXT: /* the page keys on the sides of the Kindle 4 (no touch): next and previous page */
+        }
+        case K_NEXT: /* the page keys on the sides of the Kindle 4 (no touch): next and previous page of the same year */
         case K_PREV: {
-            int q = page_move(p, R.np, page_step(k));
-            if (q != p) {
-                np = q;
+            int q = page_move(pg->part - 1, pg->parts, page_step(k));
+            if (q != pg->part - 1) {
+                np = p + q - (pg->part - 1);
                 sel = 0;
             }
             break;
@@ -4988,6 +4950,10 @@ static int read_run(App *a, int p)
                 snprintf(tt, sizeof tt, "%s", e->title);
                 rlist_free(&R);
                 rlist_build(a, &R);
+                free(yrs);
+                yrs = xcalloc(R.np + 1, sizeof *yrs);
+                for (int q = 0; q < R.np; q++)
+                    yrs[q] = R.pg[q].year;
                 p = 0;
                 sel = 0;
                 for (int q = 0; q < R.np; q++)
@@ -5050,6 +5016,7 @@ static int read_run(App *a, int p)
         }
     }
 out:
+    free(yrs);
     rlist_free(&R);
     return result;
 }

@@ -4069,7 +4069,7 @@ static void goal_step(App *a, int dir)
     a->goal_min = GOALS[i];
 }
 
-/* "Salva come finito": the focused book goes among the books read. */
+/* "Segna come finito": the focused book goes among the books read. */
 static void mark_finished(App *a, LibEntry *e)
 {
     e->percent = 100;
@@ -4077,7 +4077,7 @@ static void mark_finished(App *a, LibEntry *e)
     e->last_read = was ? was : time(NULL);
     library_save_positions(&a->lib, a->data);
     log_msg("marked as finished: %s", e->path);
-    message(a, "Salvato come finito", e->title, REFRESH_PARTIAL);
+    message(a, "Segnato come finito", e->title, REFRESH_PARTIAL);
     input_wait(1500, NULL);
 }
 
@@ -4143,7 +4143,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
      * "Crea nuova raccolta" is the first choice inside "Aggiungi alla raccolta", "Obiettivo giornaliero"
      * is in Impostazioni > Lettura: both left the Home menu. */
     int base[12], ids[12], n = 0;
-    int nb = home_menu_ids(mode, rated && rated->finished_hist, base);
+    int nb = home_menu_ids(mode, rated && book_finished(rated), base);
     for (int i = 0; i < nb; i++) {
         if (base[i] == R_ARCHIVE && focus) { /* "Modifica" (and "Ripristina" once edited) before the archive */
             ids[n++] = R_EDIT;
@@ -4167,7 +4167,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
         case R_NEWCOLL: rows[i] = (Row){ "Crea nuova raccolta", "", ICON_PLUS }; break;
         case R_ADDCOLL: rows[i] = (Row){ "Aggiungi alla raccolta", "", ICON_ARROW }; break;
         case R_UNDESK: rows[i] = (Row){ "Togli dalla scrivania", "", ICON_MINUS }; break;
-        case R_FINISHED: rows[i] = (Row){ "Salva come finito", "", ICON_ARROW }; break;
+        case R_FINISHED: rows[i] = (Row){ LABEL_MARK_FINISHED, "", ICON_ARROW }; break;
         case R_EDIT: rows[i] = (Row){ "Modifica titolo, autore e pagine", "", ICON_ARROW }; break;
         case R_RESTORE: rows[i] = (Row){ "Ripristina titolo, autore e pagine", "", ICON_ARROW }; break;
         case R_ARCHIVE:

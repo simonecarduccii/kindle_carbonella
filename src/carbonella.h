@@ -484,7 +484,10 @@ void library_ghost(LibEntry *g, const HistEntry *h); /* a history line without i
 #define FINISH_PROMPT_PERCENT 85 /* "Segna come finito?" from here on */
 int finish_prompt_due(int percent, int finished_hist);
 /* Rows of the book menu ("Home menu"): ids of the enum below, in order, for a section (HM_*) and the state of the book.
- * The finish row is one: "Rimuovi dai libri finiti" if finished, "Salva come finito" if not. Returns the row count. */
+ * The finish row is one: "Rimuovi dai libri finiti" if finished, "Segna come finito" if not. Returns the row count. */
+#define LABEL_MARK_FINISHED "Segna come finito"
+/* Finished = in the history, or read to 100% (end of the book, or marked by hand): the same book is in Libri letti. */
+static inline int book_finished(const LibEntry *e) { return e->finished_hist || e->percent >= 100; }
 enum { HM_LEGACY, HM_DESK, HM_LIBRARY, HM_READ }; /* HM_READ: Libri letti */
 enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, R_EDIT, R_RESTORE, R_UNFINISH };
 int home_menu_ids(int mode, int finished, int *ids);

@@ -85,8 +85,14 @@ build/test-metadati: strumenti/prova/test-metadati.c src/library.c src/util.c sr
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-metadati.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
 
-test: build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-storico build/test-barra build/test-metadati
+build/test-menu-stato: strumenti/prova/test-menu-stato.c src/library.c src/util.c src/epub.c $(HDR) $(MINIZ)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-menu-stato.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
+
+test: build/test-menu-stato build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-storico build/test-barra build/test-metadati
 	./build/test-metadati
+	./build/test-menu-stato
+	! grep -rn "Salva come finito\|Salvato come finito" src
 	./build/test-storico
 	./build/test-voti
 	./build/test-tema

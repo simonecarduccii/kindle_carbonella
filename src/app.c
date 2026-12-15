@@ -4316,7 +4316,7 @@ static void book_result_row(App *a, const LibEntry *e, int y, int focus)
     cover_draw(c, 36, y + 12, 48, 64, e->title, e->author, e->publisher, 0);
     canvas_frame(c, 36, y + 12, 48, 64, 2, ink);
     font_draw_text(c, FACE_SANS_MEDIUM, 20, 100, ui_baseline(FACE_SANS_MEDIUM, 20, y + 18.5f, 26), e->title, ink, 464);
-    font_draw_text(c, FACE_SANS, 16, 100, ui_baseline(FACE_SANS, 16, y + 48.5f, 21), e->author, ink, 464);
+    font_draw_text(c, FACE_SANS, 16, 100, ui_baseline(FACE_SANS, 16, y + 48.5f, 21), e->author, focus ? G_CARTA : INK_AUTHOR, 464);
 }
 
 static LibEntry *book_search(App *a)
@@ -4556,7 +4556,7 @@ static int ghost_card(App *a, const LibEntry *e)
     book_cover(a, e, ix, iy, 96, 128);
     canvas_frame(c, ix, iy, 96, 128, 2, G_NERO);
     font_draw_text(c, FACE_SANS_MEDIUM, 24, ix + 116, ui_baseline(FACE_SANS_MEDIUM, 24, iy, 31), e->title, G_NERO, 336);
-    font_draw_text(c, FACE_SANS_MEDIUM, 18, ix + 116, ui_baseline(FACE_SANS_MEDIUM, 18, iy + 37, 23), e->author, G_NERO,
+    font_draw_text(c, FACE_SANS_MEDIUM, 18, ix + 116, ui_baseline(FACE_SANS_MEDIUM, 18, iy + 37, 23), e->author, INK_AUTHOR,
                    336);
     font_draw_text(c, FACE_SANS, 16, ix + 116, ui_baseline(FACE_SANS, 16, iy + 66, 21), e->publisher, G_CENERE, 336);
     iy += 128;
@@ -4869,7 +4869,7 @@ static int date_edit(App *a, LibEntry *e)
         canvas_fill(c, 0, y, a->W, 2, G_NERO);
         char t[300];
         snprintf(t, sizeof t, "%s · %s", e->title, e->author ? e->author : "");
-        font_draw_text(c, FACE_SANS_MEDIUM, 20, 16, ui_baseline(FACE_SANS_MEDIUM, 20, y + 18, 26), t, G_NERO, a->W - 32);
+        font_draw_text(c, FACE_SANS_MEDIUM, 20, 16, ui_baseline(FACE_SANS_MEDIUM, 20, y + 18, 26), t, INK_AUTHOR, a->W - 32);
         for (int i = 0; i < 5; i++) {
             int ry = y + 2 + 16 + 26 + 12 + i * 44;
             if (i == row)

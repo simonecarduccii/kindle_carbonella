@@ -97,7 +97,12 @@ build/test-menu-stato: strumenti/prova/test-menu-stato.c src/library.c src/util.
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-menu-stato.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
 
-test: build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-storico build/test-barra build/test-metadati
+# Test host del colore degli autori (nero massimo 0x00, pixel più scuro letto con i font veri).
+build/test-autori: strumenti/prova/test-autori.c src/font.c src/canvas.c src/util.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-autori.c src/font.c src/canvas.c src/util.c -lm
+
+test: build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-storico build/test-barra build/test-metadati build/test-autori
 	./build/test-metadati
 	./build/test-menu-toggle
 	./build/test-menu-voto
@@ -110,6 +115,8 @@ test: build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/te
 	./build/test-copertine-disegnate
 	./build/test-griglia
 	sh strumenti/prova/test-griglia.sh
+	./build/test-autori
+	sh strumenti/prova/test-autori.sh
 	./build/test-barra
 	python3 -m unittest tests.test_copertine_kindle tests.test_pagine
 	sh strumenti/prova/test-nome.sh

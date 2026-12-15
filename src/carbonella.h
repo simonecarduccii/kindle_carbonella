@@ -96,6 +96,7 @@ static inline uint8_t tema_rgb(uint8_t ink)
 
 #define INK_PAPER G_CARTA
 #define INK_BLACK G_NERO
+#define INK_AUTHOR G_NERO_PURO /* names and surnames of the authors, everywhere: full black of the display (0) */
 #define INK_DARK G_GRAFITE /* secondary text */
 #define INK_MID G_CENERE   /* separators */
 
@@ -234,7 +235,7 @@ int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, c
 #define GRID_TEXT_END 37 /* dove finiscono le due righe di testo, sotto il bordo della copertina */
 #define GRID_ROW_GAP 14  /* un po' di aria tra il testo e i libri della riga dopo (con GRID_CAP: 15 px in tutto) */
 #define GRID_PITCH (GRID_H + GRID_CAP + GRID_ROW_GAP)
-#define GRID_INK_AUTHOR G_NERO_PURO /* sotto la copertina: l'autore in nero massimo (0 sullo schermo) */
+#define GRID_INK_AUTHOR INK_AUTHOR /* sotto la copertina: l'autore in nero massimo (0 sullo schermo) */
 #define GRID_INK_PAGES G_GRAFITE    /* e "N pagine" nel grigio scuro già usato per i testi secondari */
 #define GRID_READ_ROWS 3 /* Libri letti: 4 colonne x 3 righe per pagina */
 #define GRID_READ_PER_PAGE (GRID_COLS * GRID_READ_ROWS)

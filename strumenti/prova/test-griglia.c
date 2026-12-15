@@ -68,6 +68,23 @@ int main(void)
     CHECK(!ind[0], "una sola pagina: nessun indicatore ('%s')", ind);
     page_indicator(1, 0, ind, sizeof ind);
     CHECK(!ind[0], "nessuna pagina: nessun indicatore ('%s')", ind);
+    /* due toni sotto la copertina: autore nero puro (0 sullo schermo), pagine il grigio scuro già usato (G_GRAFITE) */
+    CHECK(GRID_INK_AUTHOR == G_NERO_PURO && tema_rgb(GRID_INK_AUTHOR) == 0, "autore: inchiostro %d, schermo %d", GRID_INK_AUTHOR,
+          tema_rgb(GRID_INK_AUTHOR));
+    CHECK(GRID_INK_PAGES == G_GRAFITE && GRID_INK_PAGES % 17 == 0 && tema_rgb(GRID_INK_PAGES) > 0 && tema_rgb(GRID_INK_PAGES) < 0x80,
+          "pagine: inchiostro %d, schermo %d", GRID_INK_PAGES, tema_rgb(GRID_INK_PAGES));
+    CHECK(GRID_INK_AUTHOR != GRID_INK_PAGES, "i due toni devono essere diversi");
+    /* un po' di spazio tra il testo sotto la copertina e la riga dopo: almeno 12 px, meno di una riga (30), copertine sempre alte 163 */
+    for (int i = 0; i < 8; i++) {
+        Rect r = grid_cell_rect(i, 122), sotto = grid_cell_rect(i + GRID_COLS, 122);
+        int spazio = sotto.y - (r.y + r.h + GRID_TEXT_END);
+        CHECK(spazio >= 12 && spazio < 30, "spazio tra il testo e la riga dopo: %d px", spazio);
+        CHECK(r.h == 163, "copertina alta %d", r.h);
+    }
+    {
+        Rect ult = grid_cell_rect(GRID_READ_PER_PAGE - 1, 122);
+        CHECK(ult.y + ult.h + GRID_TEXT_END <= 770, "l'ultima riga di Libri letti finisce a %d", ult.y + ult.h + GRID_TEXT_END);
+    }
     if (fails)
         return 1;
     printf("test-griglia: ok\n");

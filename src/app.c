@@ -5219,7 +5219,7 @@ static void grid_cover(App *a, const LibEntry *e, int x, int y)
 
 /* Il componente di griglia (un'unica copia, usata da Libreria e Letti): la cella di un libro in (x, y). Copertina
  * disegnata che riempie la cella, bordino grigio, spunta se è nello storico dei finiti, cornice (nera se
- * selezionato, tratteggiata se non è sul Kindle), sotto l'autore e le pagine (se note); testi nero puro. */
+ * selezionato, tratteggiata se non è sul Kindle), sotto l'autore (nero puro) e le pagine (se note, grigio scuro). */
 static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int focus)
 {
     Canvas *c = &a->cv;
@@ -5240,9 +5240,9 @@ static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int focus)
     char l1[160], l2[160]; /* under the cover only the author and, if known, "N pagine": never the title */
     grid_caption(e->author, e->book_pages, l1, l2, sizeof l1);
     if (l1[0])
-        font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6, 15), l1, G_NERO_PURO, GRID_W + 8);
+        font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6, 15), l1, GRID_INK_AUTHOR, GRID_W + 8);
     if (l2[0])
-        font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6 + 16, 15), l2, G_NERO_PURO, GRID_W + 8);
+        font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6 + 16, 15), l2, GRID_INK_PAGES, GRID_W + 8);
 }
 
 static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)

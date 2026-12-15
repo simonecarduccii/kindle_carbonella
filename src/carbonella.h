@@ -228,7 +228,11 @@ int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, c
 #define GRID_W ((536 - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS)
 #define GRID_H ((GRID_W * 4 + 2) / 3)
 #define GRID_CAP 38 /* sotto la copertina: due righe piccole, autore e pagine */
-#define GRID_PITCH (GRID_H + GRID_CAP + 8)
+#define GRID_TEXT_END 37 /* dove finiscono le due righe di testo, sotto il bordo della copertina */
+#define GRID_ROW_GAP 14  /* un po' di aria tra il testo e i libri della riga dopo (con GRID_CAP: 15 px in tutto) */
+#define GRID_PITCH (GRID_H + GRID_CAP + GRID_ROW_GAP)
+#define GRID_INK_AUTHOR G_NERO_PURO /* sotto la copertina: l'autore in nero massimo (0 sullo schermo) */
+#define GRID_INK_PAGES G_GRAFITE    /* e "N pagine" nel grigio scuro già usato per i testi secondari */
 #define GRID_READ_ROWS 3 /* Libri letti: 4 colonne x 3 righe per pagina */
 #define GRID_READ_PER_PAGE (GRID_COLS * GRID_READ_ROWS)
 #define GRID_STEP (GRID_W + GRID_GAP)

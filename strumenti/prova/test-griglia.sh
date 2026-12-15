@@ -13,5 +13,10 @@ done
 awk '/case 104:/{a=1} /case 191:/{b=1} /return K_NEXT/{if(a&&b)n=1} /case 109:/{c=1} /case 193:/{d=1} /return K_PREV/{if(c&&d)p=1} END{exit !(n&&p)}' src/input.c \
     || { echo "FALLITO: i codici 104/191 (avanti) e 109/193 (indietro) non sono mappati su K_NEXT/K_PREV"; fail=1; }
 grep -q 'page_step(k)' $f || { echo "FALLITO: Libri letti non usa page_step per i tasti di pagina"; fail=1; }
+# nel componente: la riga dell'autore usa GRID_INK_AUTHOR, quella delle pagine GRID_INK_PAGES, nessun altro colore di testo
+body=$(awk '/^static void grid_book_draw\(.*\)$/{n++} n==1&&/^}/{exit} n==1' $f)
+echo "$body" | grep 'l1, ' | grep -q 'GRID_INK_AUTHOR' || { echo "FALLITO: l'autore non usa GRID_INK_AUTHOR"; fail=1; }
+echo "$body" | grep 'l2, ' | grep -q 'GRID_INK_PAGES' || { echo "FALLITO: le pagine non usano GRID_INK_PAGES"; fail=1; }
+echo "$body" | grep 'font_draw_text' | grep -q 'G_NERO_PURO\|G_CENERE\|G_NERO\b' && { echo "FALLITO: testo con un colore fuori dai due toni"; fail=1; }
 [ $fail = 0 ] && echo "test-griglia.sh: ok"
 exit $fail

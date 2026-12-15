@@ -18,7 +18,7 @@ grep -q 'book_result_row\|BS_ROWS' $f && { echo "FALLITO: resta la lista a righe
 echo "$bs" | grep -q 'Nessun libro trovato' || { echo "FALLITO: manca \"Nessun libro trovato\""; fail=1; }
 grep -q 'RPAGE_Y 122' $f && { echo "FALLITO: Libri letti ha ancora la sua riga d'inizio, serve GRID_PAGE_Y"; fail=1; }
 # titolo solo "Libreria" (nessun conteggio), indicatore "n/m" in basso al centro in Libreria, risultati e Libri letti
-echo "$ls" | grep -q 'sl_deco(L, 0, SHELF_TITLE_Y, "Libreria", "")' || { echo "FALLITO: il titolo della Libreria non e' solo \"Libreria\""; fail=1; }
+echo "$ls" | grep -q 'shelf_title(L, "Libreria")' || { echo "FALLITO: il titolo della Libreria non e' solo \"Libreria\""; fail=1; }
 echo "$ls" | grep -q 'page_indicator(' || { echo "FALLITO: layout_shelf non ha l'indicatore in basso"; fail=1; }
 echo "$bs" | grep -q 'page_indicator_draw(' || { echo "FALLITO: i risultati non hanno l'indicatore in basso"; fail=1; }
 body rpage_draw | grep -q 'page_indicator_draw(' || { echo "FALLITO: Libri letti non ha l'indicatore in basso"; fail=1; }

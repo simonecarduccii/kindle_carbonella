@@ -75,6 +75,11 @@ build/test-pagine12: strumenti/prova/test-pagine12.c src/copertina.c src/canvas.
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-pagine12.c src/copertina.c src/canvas.c src/util.c -lm
 
+# Test host del menu della Libreria, del filtro dei libri già letti e della preferenza.
+build/test-libreria: strumenti/prova/test-libreria.c src/library.c src/copertina.c src/canvas.c src/util.c src/epub.c $(HDR) $(MINIZ)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-libreria.c src/library.c src/copertina.c src/canvas.c src/util.c src/epub.c $(MINIZ) -lm
+
 # Test host dei titoli della Libreria (2 righe) e del confronto 3 / 4 colonne con i font veri.
 build/test-barra: strumenti/prova/test-barra.c src/copertina.c src/font.c src/canvas.c src/util.c $(HDR)
 	@mkdir -p build
@@ -107,7 +112,9 @@ build/test-autori: strumenti/prova/test-autori.c src/font.c src/canvas.c src/uti
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-autori.c src/font.c src/canvas.c src/util.c -lm
 
-test: build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-pagine12 build/test-storico build/test-barra build/test-metadati build/test-autori
+test: build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-pagine12 build/test-storico build/test-barra build/test-metadati build/test-autori build/test-libreria
+	./build/test-libreria
+	sh strumenti/prova/test-libreria.sh
 	./build/test-metadati
 	./build/test-menu-toggle
 	./build/test-menu-voto

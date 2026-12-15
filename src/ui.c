@@ -343,6 +343,14 @@ void ui_menu_row(Canvas *c, int x, int y, int w, const char *label, const char *
     if (icon == ICON_ARROW) {
         chevron(c, right - 4.44f, y + 28 - 4.24f, fg);
         right -= 5 + 16;
+    } else if (icon == ICON_CHECK_OFF || icon == ICON_CHECK_ON) { /* the fonts have no tick glyph: a box with a drawn tick */
+        int bx = right - 20, by = y + 18;
+        canvas_frame(c, bx, by, 20, 20, 2, fg);
+        if (icon == ICON_CHECK_ON) {
+            float t[6] = { bx + 4.5f, by + 10, bx + 8.5f, by + 14.5f, bx + 15.5f, by + 5.5f };
+            canvas_polyline(c, t, 3, 2.5f, fg);
+        }
+        right -= 20 + 16;
     } else if (icon == ICON_PLUS || icon == ICON_MINUS) { /* "−" since 28 nov: "Rimuovi segnalibro" */
         const char *g = icon == ICON_PLUS ? "+" : "\xe2\x80\x93";
         int pw = font_text_width(FACE_SANS, 16, g);

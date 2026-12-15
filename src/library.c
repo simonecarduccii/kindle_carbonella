@@ -365,6 +365,27 @@ int home_menu_ids(int mode, int finished, int *ids)
     return n;
 }
 
+int shelf_menu_ids(int paper, int *ids)
+{
+    ids[0] = SM_SWITCH;
+    if (paper)
+        return 1;
+    ids[1] = SM_ADVICE;
+    ids[2] = SM_SHOWREAD;
+    return 3;
+}
+
+const char *shelf_menu_label(int id, int paper)
+{
+    switch (id) {
+    case SM_SWITCH: return paper ? "Passa alla libreria digitale" : "Passa alla libreria cartacea";
+    case SM_ADVICE: return "Consigliami dei libri";
+    default: return "Mostra libri già letti";
+    }
+}
+
+int shelf_visible(int finished, int show_read) { return show_read || !finished; }
+
 /* Puts the book in dati/storico.tsv as finished on day `when`: a new line, or the date of a line that has none.
  * A later date replaces an older one of the same line, never a second line. Every other line stays byte for byte; written atomically.
  * Returns 1 written, 0 nothing to do, -1 error. */

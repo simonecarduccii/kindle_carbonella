@@ -188,7 +188,7 @@ int font_draw_text(Canvas *c, Face f, int size, int x, int baseline, const char 
 extern int g_battery_pct; /* "Mostra percentuale batteria": the % next to the battery icon */
 extern int g_sim; /* simulator: fixed clock (21:40) and battery (100%), as in the Figma frames */
 
-typedef enum { ICON_NONE, ICON_ARROW, ICON_PLUS, ICON_MINUS } MenuIcon;
+typedef enum { ICON_NONE, ICON_ARROW, ICON_PLUS, ICON_MINUS, ICON_CHECK_OFF, ICON_CHECK_ON } MenuIcon; /* CHECK: a small box, with a tick when on */
 
 int ui_baseline(Face f, int size, float top, float lh);
 void ui_wifi_refresh(void);
@@ -497,6 +497,13 @@ static inline int book_finished(const LibEntry *e) { return e->finished_hist || 
 enum { HM_LEGACY, HM_DESK, HM_LIBRARY, HM_READ }; /* HM_READ: Libri letti */
 enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, R_EDIT, R_RESTORE, R_UNFINISH };
 int home_menu_ids(int mode, int finished, int *ids);
+/* Menu della Libreria (il Menu col riquadro sul titolo, non il menu del libro): "Passa alla libreria cartacea" (dentro la cartacea:
+ * "Passa alla libreria digitale"), "Consigliami dei libri", la spunta "Mostra libri già letti". Dentro la cartacea solo la prima. */
+enum { SM_SWITCH, SM_ADVICE, SM_SHOWREAD };
+int shelf_menu_ids(int paper, int *ids);
+const char *shelf_menu_label(int id, int paper);
+int shelf_visible(int finished, int show_read); /* un libro finito (book_finished) compare nella Libreria digitale solo se la spunta è accesa */
+#define PREF_SHOW_READ "mostra_letti" /* preferenze.conf: 1 = mostra (default), 0 = nascondi i libri già letti */
 int submenu_closed(int result);
 #define HM_RESCAN 6 /* home_menu: Impostazioni asked to scan the books again (1 = something changed, same screen) */
 int menu_leaves(int m);

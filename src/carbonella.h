@@ -480,6 +480,11 @@ void library_save_positions(const Library *lib, const char *data_dir);
 LibEntry *library_find(Library *lib, const char *path);
 void title_key(const char *s, char *out, size_t n);
 int library_mark_finished(Library *lib);
+void library_ghost(LibEntry *g, const HistEntry *h); /* a history line without its EPUB, as a finished entry */
+#define FINISH_PROMPT_PERCENT 85 /* "Segna come finito?" from here on */
+int finish_prompt_due(int percent, int finished_hist);
+int storico_mark_finished(const char *data_dir, const char *title, const char *author, const char *publisher,
+                          int pages, long long when); /* 1 written, 0 date already there, -1 error */
 LibEntry *library_find_title(Library *lib, const char *title, const char *author);
 void reading_log(const char *data_dir, const char *path, long long start, long long end, int pages);
 

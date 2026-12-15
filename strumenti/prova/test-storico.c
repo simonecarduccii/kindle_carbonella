@@ -4,6 +4,8 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
+#include <time.h>
 #include "carbonella.h"
 
 static int same(const char *a, const char *b)
@@ -43,6 +45,66 @@ int main(void)
     lib.e = e; lib.n = 4; lib.hist = h; lib.nhist = 3;
     assert(library_mark_finished(&lib) == 1); /* "Libro Perso" has no book */
     assert(e[0].finished_hist && e[1].finished_hist && !e[2].finished_hist && !e[3].finished_hist);
+    /* punto 2: la spunta viene dallo storico, anche per i libri senza EPUB (i "fantasmi" nascono dallo storico) */
+    LibEntry g;
+    memset(&g, 0, sizeof g);
+    library_ghost(&g, &h[2]);
+    assert(g.finished_hist && g.percent == 100 && !strcmp(g.title, "Libro Perso"));
+
+    /* punto 4: il pop up solo da 85% in su e solo se non è già Finito */
+    assert(!finish_prompt_due(0, 0) && !finish_prompt_due(84, 0));
+    assert(finish_prompt_due(85, 0) && finish_prompt_due(99, 0) && finish_prompt_due(100, 0));
+    assert(!finish_prompt_due(85, 1) && !finish_prompt_due(100, 1)); /* già Finito: mai */
+
+    /* punti 3 e 4: storico.tsv, scrittura atomica che non cancella righe, data mai sovrascritta */
+    char dir[] = "/tmp/storico-test-XXXXXX";
+    assert(mkdtemp(dir));
+    char path[300];
+    snprintf(path, sizeof path, "%s/storico.tsv", dir);
+    const char *orig = "# commento\nVecchio Libro\tAutore A\tEd\t2020-05-03\t200\t4\nSenza Data\tAutore B\t\t\t100\t3\n";
+    assert(write_file_atomic(path, orig, strlen(orig)) == 0);
+    long long oggi = (long long)time(NULL);
+    /* No: nessuna chiamata, nessun cambio (il file resta com'è) */
+    char *d = read_file(path, NULL);
+    assert(!strcmp(d, orig));
+    free(d);
+    /* un libro nuovo: riga aggiunta con la data di oggi, le righe di prima intatte */
+    assert(storico_mark_finished(dir, "Libro Nuovo", "Autore C", "Ed C", 321, oggi) == 1);
+    d = read_file(path, NULL);
+    assert(!strncmp(d, orig, strlen(orig)));
+    struct tm tm;
+    time_t tt = (time_t)oggi;
+    localtime_r(&tt, &tm);
+    char riga[200];
+    snprintf(riga, sizeof riga, "Libro Nuovo\tAutore C\tEd C\t%04d-%02d-%02d\t321\t0\n", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+    assert(!strcmp(d + strlen(orig), riga));
+    free(d);
+    /* data già presente: non cambia, il file non viene toccato */
+    d = read_file(path, NULL);
+    char *before = strdup(d);
+    free(d);
+    assert(storico_mark_finished(dir, "vecchio libro", "Autore A", "Ed", 200, oggi) == 0);
+    assert(storico_mark_finished(dir, "Libro Nuovo", "Autore C", "Ed C", 321, oggi + 86400) == 0);
+    d = read_file(path, NULL);
+    assert(!strcmp(d, before));
+    free(d);
+    /* riga senza data: la prima volta registra oggi, il resto del file è identico */
+    assert(storico_mark_finished(dir, "Senza Data", "Autore B", "", 100, oggi) == 1);
+    d = read_file(path, NULL);
+    char atteso[600];
+    snprintf(atteso, sizeof atteso, "# commento\nVecchio Libro\tAutore A\tEd\t2020-05-03\t200\t4\nSenza Data\tAutore B\t\t%04d-%02d-%02d\t100\t3\n%s",
+             tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, riga);
+    assert(!strcmp(d, atteso));
+    free(d);
+    free(before);
+    char tmp[320];
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    assert(access(tmp, F_OK) != 0); /* nessun file temporaneo rimasto */
+    /* file mancante: lo crea con la sola riga */
+    unlink(path);
+    assert(storico_mark_finished(dir, "Solo", "Io", "", 0, oggi) == 1);
+    unlink(path);
+    rmdir(dir);
     puts("test-storico ok");
     return 0;
 }

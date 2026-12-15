@@ -48,5 +48,14 @@ sr=$(awk '/^static int shelf_run\(.*\)$/{n++} n==1&&/^}/{exit} n==1' $f)
 echo "$sr" | grep -q 'g_desk = 0;' && { echo "FALLITO: shelf_run azzera g_desk all'uscita (la Scrivania torna con copertine piccole)"; fail=1; }
 echo "$sr" | grep -q 'g_desk = prev_desk;' || { echo "FALLITO: shelf_run non ripristina g_desk all'uscita"; fail=1; }
 echo "$sr" | grep -q 'g_shelf = prev_shelf;' || { echo "FALLITO: shelf_run non ripristina g_shelf all'uscita"; fail=1; }
+# spunta dallo storico (anche senza EPUB) e pop up "Segna come finito?" dopo Home sopra la home
+grep -q 'library_ghost(&a->ghosts' $f || { echo "FALLITO: scan_library non crea i fantasmi con library_ghost (spunta dallo storico)"; fail=1; }
+fa=$(awk '/^static void finish_ask\(/{n=1} n&&/^}/{exit} n' $f)
+echo "$fa" | grep -q 'finish_prompt_due(' || { echo "FALLITO: finish_ask non usa finish_prompt_due"; fail=1; }
+echo "$fa" | grep -q 'confirm_popup(a, "Segna come finito?")' || { echo "FALLITO: manca il pop up Segna come finito?"; fail=1; }
+echo "$fa" | grep -q 'storico_mark_finished(' || { echo "FALLITO: Si non scrive lo storico"; fail=1; }
+echo "$sr" | grep -q 'finish_ask(a' || { echo "FALLITO: la home non chiama finish_ask dopo averla disegnata"; fail=1; }
+rr=$(awk '/^static Next run_reader\(/{n=1} n&&/^}/{exit} n' $f)
+echo "$rr" | grep -q 'g_finish_path' || { echo "FALLITO: Home dal lettore non prepara il pop up"; fail=1; }
 [ $fail = 0 ] && echo "test-griglia.sh: ok"
 exit $fail

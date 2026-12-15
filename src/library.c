@@ -310,6 +310,113 @@ void title_key(const char *s, char *out, size_t n)
     }
 }
 
+/* A history line without its EPUB as an entry of the lists: finished by definition (the tick comes from the history). */
+void library_ghost(LibEntry *g, const HistEntry *h)
+{
+    g->path = (char *)"";
+    g->title = h->title;
+    g->author = h->author;
+    g->publisher = h->publisher ? h->publisher : (char *)"";
+    g->print_edition = (char *)"";
+    g->percent = 100;
+    g->finished_hist = 1;
+    g->last_read = h->finished_at;
+    g->print_pages = h->pages;
+    g->rating2 = h->rating2;
+}
+
+/* "Segna come finito?" only from this far on, and never for a book the history already has as finished. */
+int finish_prompt_due(int percent, int finished_hist)
+{
+    return percent >= FINISH_PROMPT_PERCENT && !finished_hist;
+}
+
+/* Puts the book in dati/storico.tsv as finished on day `when`: a new line, or the date of a line that has none.
+ * A date already there is never changed. Every other line stays byte for byte; written atomically.
+ * Returns 1 written, 0 nothing to do, -1 error. */
+int storico_mark_finished(const char *data_dir, const char *title, const char *author, const char *publisher,
+                          int pages, long long when)
+{
+    char path[1024], key[256], k[256], kk[256];
+    snprintf(path, sizeof path, "%s/storico.tsv", data_dir);
+    title_key(title, key, sizeof key);
+    if (!key[0])
+        return -1;
+    time_t tt = (time_t)when;
+    struct tm tm;
+    localtime_r(&tt, &tm);
+    char day[16];
+    snprintf(day, sizeof day, "%04d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+    size_t len = 0;
+    char *old = read_file(path, &len);
+    if (!old) {
+        old = xstrdup("");
+        len = 0;
+    }
+    size_t cap = len + strlen(title) + strlen(author) + strlen(publisher) + 128;
+    char *out = xcalloc(1, cap), *w = out;
+    int found = 0;
+    for (const char *p = old; *p;) {
+        const char *nl = strchr(p, '\n');
+        size_t ll = nl ? (size_t)(nl - p) : strlen(p);
+        const char *end = p + ll;
+        const char *tab = memchr(p, '\t', ll);
+        size_t tl = tab ? (size_t)(tab - p) : ll;
+        int match = 0;
+        if (p[0] != '#' && tab && tl < sizeof k) {
+            memcpy(k, p, tl);
+            k[tl] = 0;
+            title_key(k, kk, sizeof kk);
+            match = !strcmp(kk, key);
+        }
+        if (match && !found) {
+            const char *f[4] = { p, 0, 0, 0 }; /* start of fields 0..3 */
+            int nf = 1;
+            for (const char *q = p; q < end && nf < 4; q++)
+                if (*q == '\t')
+                    f[nf++] = q + 1;
+            const char *f4 = 0; /* start of the rest, from field 4 on */
+            if (nf == 4) {
+                const char *q = f[3];
+                while (q < end && *q != '\t')
+                    q++;
+                if (q > f[3]) { /* the date is there: nothing to write */
+                    free(old);
+                    free(out);
+                    return 0;
+                }
+                f4 = q;
+            }
+            found = 1;
+            size_t head = (nf == 4 ? (size_t)(f[3] - p) : ll);
+            memcpy(w, p, head);
+            w += head;
+            for (int i = nf; i < 4; i++) /* pad the missing fields up to the date */
+                *w++ = '\t';
+            w += sprintf(w, "%s", day);
+            if (f4) {
+                memcpy(w, f4, (size_t)(end - f4));
+                w += end - f4;
+            }
+        } else {
+            memcpy(w, p, ll);
+            w += ll;
+        }
+        if (nl)
+            *w++ = '\n';
+        p = nl ? nl + 1 : end;
+    }
+    if (!found) {
+        if (w > out && w[-1] != '\n')
+            *w++ = '\n';
+        w += sprintf(w, "%s\t%s\t%s\t%s\t%d\t0\n", title, author, publisher, day, pages > 0 ? pages : 0);
+    }
+    int rc = write_file_atomic(path, out, (size_t)(w - out)) == 0 ? 1 : -1;
+    free(old);
+    free(out);
+    return rc;
+}
+
 /* Marks the books of the library the history says are finished (same title key, nothing approximate).
  * Returns how many history lines have no book in the library. */
 int library_mark_finished(Library *lib)

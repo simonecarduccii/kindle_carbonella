@@ -175,16 +175,7 @@ static void scan_library(App *a)
         if (h->book)
             continue;
         a->ghost_hist[a->nghosts] = h;
-        LibEntry *g = &a->ghosts[a->nghosts++];
-        g->path = (char *)"";
-        g->title = h->title;
-        g->author = h->author;
-        g->publisher = h->publisher ? h->publisher : (char *)"";
-        g->print_edition = (char *)"";
-        g->percent = 100;
-        g->last_read = h->finished_at;
-        g->print_pages = h->pages;
-        g->rating2 = h->rating2;
+        library_ghost(&a->ghosts[a->nghosts++], h);
     }
     date_fine_apply(a);
     if (a->nghosts)
@@ -3286,6 +3277,31 @@ static int reader_menu(App *a)
     }
 }
 
+/* Path of the book left with Home at 85% or more and not finished yet: the desk asks about it once it is drawn. */
+static char g_finish_path[1024];
+
+/* "Segna come finito?" over the desk. Si: the book is finished in storico.tsv (its date, today, only if it has none)
+ * and among the books read; No: nothing changes, it may ask again at the next exit. */
+static void finish_ask(App *a, const char *path)
+{
+    LibEntry *e = library_find(&a->lib, path);
+    if (!e || !finish_prompt_due(e->percent, e->finished_hist))
+        return;
+    if (!confirm_popup(a, "Segna come finito?"))
+        return;
+    time_t now = time(NULL);
+    if (storico_mark_finished(a->data, e->title, e->author ? e->author : "", e->publisher ? e->publisher : "", e->book_pages, now) < 0) {
+        message(a, "Non salvato", "Non riesco a scrivere lo storico.", REFRESH_PARTIAL);
+        input_wait(2500, NULL);
+        return;
+    }
+    e->finished_hist = 1;
+    e->percent = 100;
+    e->last_read = now;
+    library_save_positions(&a->lib, a->data); /* the book is read now: 100% */
+    log_msg("marked as finished: %s", e->path);
+}
+
 static Next run_reader(App *a)
 {
     message(a, "Apro il libro…", a->entry->title, REFRESH_PARTIAL);
@@ -3329,6 +3345,7 @@ static Next run_reader(App *a)
     a->turns = 0;
     render_page(a, REFRESH_FULL);
     Next next = GO_LIBRARY;
+    int by_home = 0;
     for (;;) {
         int raw;
         Key k = wait_key(a, &raw);
@@ -3351,6 +3368,7 @@ static Next run_reader(App *a)
             render_page(a, REFRESH_FULL);
         } else if (k == K_BACK || k == K_HOME) {
             next = GO_LIBRARY;
+            by_home = k == K_HOME;
             break;
         } else if (k == K_TIMEOUT || k == K_QUIT) {
             next = GO_EXIT;
@@ -3358,6 +3376,9 @@ static Next run_reader(App *a)
         }
     }
     save_position(a);
+    g_finish_path[0] = 0;
+    if (by_home && finish_prompt_due(a->entry->percent, a->entry->finished_hist))
+        snprintf(g_finish_path, sizeof g_finish_path, "%s", a->entry->path);
     reading_log(a->data, a->entry->path, a->session_start, session_end(a, time(NULL)), a->session_pages);
     a->session_start = 0;
     close_book(a);
@@ -5449,6 +5470,14 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             sl_draw(a, &L, scroll, sel, home);
             full(a, redraw == 2 ? REFRESH_PARTIAL : REFRESH_FULL);
             redraw = 0;
+            if (home && g_finish_path[0]) { /* back from the book with Home: the question over the desk */
+                char path[1024];
+                snprintf(path, sizeof path, "%s", g_finish_path);
+                g_finish_path[0] = 0;
+                finish_ask(a, path);
+                mode_changed = 1;
+                continue;
+            }
         }
         int raw, old = sel, old_scroll = scroll;
         Key k = wait_key(a, &raw);

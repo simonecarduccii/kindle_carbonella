@@ -1,6 +1,7 @@
 /* Copertine originali pre-generate sul Mac (strumenti/copertine_kindle.py), una cartella sul Kindle:
- *   <id>.g4  240x320, 4 bit per pixel (0 nero, 15 bianco), due pixel per byte (il primo nei 4 bit alti)
- *   <id>.m4  68x94, stesso formato
+ *   <id>.g4  altezza 320, <id>.m4 altezza 216 (la cella della Libreria): 8 byte di intestazione (larghezza e altezza
+ *            reali, 4 byte ciascuna, little-endian), poi 4 bit per pixel (0 nero, 15 bianco), due pixel per byte
+ *            (il primo nei 4 bit alti), (larghezza + 1) / 2 byte per riga
  * Il file si legge a ogni disegno e si libera subito: nessuna cache, un solo buffer alla volta.
  * File mancante, troncato o più lungo del previsto: si torna 0 e chi chiama disegna la copertina disegnata. */
 #include "carbonella.h"
@@ -37,20 +38,32 @@ void cover_id(const char *path, char *out, size_t n)
     snprintf(out, n, "h%016llx", (unsigned long long)h);
 }
 
-/* Disegna la copertina originale del libro nel riquadro (x, y, w, h), scalata (media dei pixel sorgente
- * sotto ogni pixel di arrivo). Grande se il riquadro è largo più di 100 px, miniatura altrimenti.
+/* Disegna la copertina originale del libro nel riquadro (x, y, w, h): intera (mai ritagliata), in proporzione
+ * (la larghezza reale è nell'intestazione del file), centrata nel riquadro, scalata con la media dei pixel
+ * sorgente sotto ogni pixel di arrivo (1:1 quando il riquadro è alto quanto il file). File .m4 se il riquadro
+ * non è più alto di COVER_M4_H, .g4 altrimenti. Il rettangolo disegnato va in *out (se non NULL).
  * Ritorna 1 se ha disegnato, 0 se il file non c'è o non è valido (il canvas non è toccato). */
-int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h)
+int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h, Rect *out)
 {
-    int big = w > 100;
-    int sw = big ? COVER_G4_W : COVER_M4_W, sh = big ? COVER_G4_H : COVER_M4_H, stride = sw / 2;
-    size_t size = (size_t)stride * sh;
+    int big = h > COVER_M4_H;
     char id[160], path[1024];
     cover_id(book_path, id, sizeof id);
     snprintf(path, sizeof path, "%s/%s.%s", dir, id, big ? "g4" : "m4");
     FILE *f = fopen(path, "rb");
     if (!f)
         return 0;
+    uint8_t head[8];
+    uint32_t sw = 0, sh = 0;
+    if (fread(head, 1, 8, f) == 8) {
+        sw = head[0] | head[1] << 8 | head[2] << 16 | (uint32_t)head[3] << 24;
+        sh = head[4] | head[5] << 8 | head[6] << 16 | (uint32_t)head[7] << 24;
+    }
+    if (sw < 1 || sh < 1 || sw > COVER_MAX_DIM || sh > COVER_MAX_DIM) {
+        fclose(f);
+        return 0;
+    }
+    int stride = ((int)sw + 1) / 2;
+    size_t size = (size_t)stride * sh;
     uint8_t *buf = malloc(size + 1);
     size_t got = buf ? fread(buf, 1, size + 1, f) : 0;
     fclose(f);
@@ -58,13 +71,18 @@ int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, 
         free(buf);
         return 0;
     }
-    int ix = (int)lrintf(x), iy = (int)lrintf(y), iw = (int)lrintf(x + w) - ix, ih = (int)lrintf(y + h) - iy;
+    int bx = (int)lrintf(x), by = (int)lrintf(y), bw = (int)lrintf(x + w) - bx, bh = (int)lrintf(y + h) - by;
+    int iw, ih;
+    cover_fit(bw, bh, (int)sw, (int)sh, &iw, &ih);
+    int ix = bx + (bw - iw) / 2, iy = by + (bh - ih) / 2;
+    if (out)
+        *out = (Rect){ ix, iy, iw, ih };
     for (int dy = iy < c->cy0 ? c->cy0 : iy; dy < iy + ih && dy < c->cy1; dy++) {
-        int y0 = (dy - iy) * sh / ih, y1 = (dy - iy + 1) * sh / ih;
+        int y0 = (dy - iy) * (int)sh / ih, y1 = (dy - iy + 1) * (int)sh / ih;
         if (y1 <= y0)
             y1 = y0 + 1;
         for (int dx = ix < c->cx0 ? c->cx0 : ix; dx < ix + iw && dx < c->cx1; dx++) {
-            int x0 = (dx - ix) * sw / iw, x1 = (dx - ix + 1) * sw / iw;
+            int x0 = (dx - ix) * (int)sw / iw, x1 = (dx - ix + 1) * (int)sw / iw;
             if (x1 <= x0)
                 x1 = x0 + 1;
             int sum = 0, n = 0;
@@ -73,7 +91,7 @@ int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, 
                     uint8_t b = buf[sy * stride + sx / 2];
                     sum += sx & 1 ? b & 15 : b >> 4;
                 }
-            /* 15 (bianco) = carta = inchiostro logico 0; 0 (nero) = inchiostro 15 */
+            /* 15 (bianco) = carta = inchiostro logico 0; 0 (nero) = inchiostro 255 = nero puro sullo schermo */
             c->px[(size_t)dy * c->w + dx] = (uint8_t)(((15 * n - sum) * 17 + n / 2) / n);
         }
     }
@@ -147,35 +165,4 @@ int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, c
         }
     }
     return 2;
-}
-
-/* Titolo intero su più righe larghe maxw (a capo tra le parole, mai tagliato con "..."): ritorna le righe usate,
- * al massimo max. shortcut: oltre max righe il resto non si vede, la barra ne riserva 3 (circa 130 caratteri). */
-int text_wrap(int maxw, int (*wd)(const char *), const char *s, char lines[][160], int max)
-{
-    int n = 0;
-    while (n < max) {
-        char rest[256], l2[160];
-        snprintf(rest, sizeof rest, "%s", s);
-        /* text_two_lines mette in l1 quanto sta in una riga (parola lunga spezzata a caratteri) e in l2 il resto */
-        int k = text_two_lines(maxw, wd, rest, lines[n], l2, 160);
-        if (k == 0)
-            break;
-        n++;
-        if (k == 1)
-            break;
-        size_t used = strlen(lines[n - 1]);
-        while (*s == ' ')
-            s++;
-        s += used;
-        while (*s == ' ')
-            s++;
-    }
-    return n;
-}
-
-/* Stato del libro per la barra della Libreria: finito (percentuale 100 o nello storico), in lettura, da iniziare. */
-const char *book_status(int percent, int finished_hist)
-{
-    return finished_hist || percent >= 100 ? "Finito" : percent > 0 ? "In lettura" : "Da leggere";
 }

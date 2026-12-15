@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
-"""Copertine originali per Brace sul Kindle 4: <id>.g4 (240x320) e <id>.m4 (68x94), 16 grigi, 4 bit per pixel.
+"""Copertine originali per Brace sul Kindle 4: <id>.g4 (altezza 320) e <id>.m4 (altezza 216), 16 grigi, 4 bit per pixel.
 
 Sul Mac, sola lettura: legge i percorsi di dati/libreria.tsv, cerca gli EPUB nella cartella dei libri
-(CARBONELLA_LIBRI o --libri), estrae la copertina (strumenti/copertine.py), la porta a BMP con sips,
-e scrive i file nella cartella di uscita (default ~/carbonella-prove/copertine-kindle). Non scrive in dati/
-e non tocca il Kindle: la cartella si copia a mano in /mnt/us/carbonella/copertine/.
+(CARBONELLA_LIBRI o --libri), estrae la copertina ORIGINALE dall'EPUB (strumenti/copertine.py), la ridimensiona
+UNA sola volta con sips alla dimensione finale sul Kindle, e scrive i file nella cartella di uscita (default
+~/carbonella-prove/copertine-kindle). Non scrive in dati/ e non tocca il Kindle: la cartella si copia a mano in
+/mnt/us/carbonella/copertine/ (dopo un backup della cartella che c'è).
 
-Formato: righe da sinistra a destra, due pixel per byte (il primo nei 4 bit alti), 0 nero, 15 bianco.
-  .g4  240x320 -> 120 byte per riga, 38400 byte;  .m4  68x94 -> 34 byte per riga, 3196 byte.
+Formato (nessuna compatibilità col vecchio 240x320 / 68x94 fisso):
+  intestazione 8 byte: larghezza e altezza reali, 4 byte ciascuna, little-endian;
+  poi i pixel, righe da sinistra a destra, (larghezza + 1) / 2 byte per riga, due pixel per byte
+  (il primo nei 4 bit alti), 0 nero, 15 bianco; con larghezza dispari l'ultimo nibble di ogni riga è bianco.
+Altezza fissa per tutte (.g4 320, .m4 216 = la copertina nella cella della Libreria di Brace), larghezza in
+proporzione alla copertina; se la larghezza supera LARGHEZZA_MAX la larghezza si ferma lì e l'altezza scende
+in proporzione (mai ritagliata, mai deformata).
 <id> = nome del file senza estensione se usa solo lettere, cifre, spazio . _ - ( ) (max 100, non inizia
 con '.'); altrimenti "h" + FNV-1a a 64 bit del percorso intero della libreria, 16 cifre esadecimali.
 Brace (src/copertina.c, cover_id) calcola lo stesso id. Due libri con lo stesso nome in cartelle diverse
 si contendono il file: nei dati di Brace il nome è già unico per libro.
 
-Immagine: scala di grigi (Rec. 601), scalata in proporzione per stare per intero nel riquadro (mai ritagliata), in basso a sinistra, bianco sopra e a destra,
-contrasto con percentili 2-98, gamma 0.8 (v**0.8, più chiaro nei mezzitoni).
-Dithering: Floyd-Steinberg sul grande (più grana fine, 240x320 ha spazio), Bayer 4x4 sulla miniatura
-(il giudizio precedente: Bayer regge meglio a 68x94, dove l'errore diffuso fa rumore).
+Immagine: scala di grigi (Rec. 601), contrasto con percentili 2-98 (il nero della copertina arriva a 0, il bianco
+a 15, tutta la scala), gamma 0.8 (v**0.8, più chiaro nei mezzitoni; il nero resta 0). Un pixel a livello 0 resta
+nero (0) in uscita. Dithering Floyd-Steinberg su tutte e due (le copertine sono disegnate 1:1).
 """
 import argparse
 import os
@@ -29,8 +34,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from strumenti import copertine  # noqa: E402
 
-GRANDE = (240, 320)
-MINI = (68, 94)
+ALTEZZA_G4 = 320
+ALTEZZA_M4 = 216
+LARGHEZZA_MAX = 432
 BAYER4 = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
 SICURI = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ._-()")
 
@@ -74,18 +80,12 @@ def leggi_bmp(dati):
     return w, h, righe
 
 
-def dimensioni(w, h, W, H):
-    """Misure (w2, h2) dell'immagine w x h scalata in proporzione per stare per intero in W x H."""
-    if w * H <= h * W:
-        return max(1, min(W, round(w * H / h))), H
-    return W, max(1, min(H, round(h * W / w)))
-
-
-def adatta(grigi, W, H):
-    """Immagine (già scalata, non più grande di W x H) in basso a sinistra su W x H; il resto è bianco (1.0)."""
-    h = len(grigi)
-    righe = [r + [1.0] * (W - len(r)) for r in grigi]
-    return [[1.0] * W for _ in range(H - h)] + righe
+def dimensioni(w, h, H, maxw):
+    """Misure (w2, h2) della copertina w x h ad altezza fissa H; se la larghezza supera maxw si scala per stare in maxw."""
+    w2 = max(1, round(w * H / h))
+    if w2 <= maxw:
+        return w2, H
+    return maxw, max(1, round(h * maxw / w))
 
 
 def contrasto(righe):
@@ -106,7 +106,7 @@ def dither(grigi, metodo):
     out = [[0] * w for _ in range(h)]
     for y in range(h):
         for x in range(w):
-            q = min(15, max(0, round(cur[y][x])))
+            q = 0 if grigi[y][x] <= 0 else min(15, max(0, round(cur[y][x])))  # il nero della sorgente resta 0
             out[y][x] = q
             e = cur[y][x] - q
             for dx, dy, k in ((1, 0, 7), (-1, 1, 3), (0, 1, 5), (1, 1, 1)):
@@ -116,24 +116,22 @@ def dither(grigi, metodo):
 
 
 def impacchetta(livelli):
-    return b"".join(bytes((r[x] << 4) | r[x + 1] for x in range(0, len(r), 2)) for r in livelli)
+    return b"".join(bytes((r[x] << 4) | (r[x + 1] if x + 1 < len(r) else 15) for x in range(0, len(r), 2)) for r in livelli)
 
 
-def da_bmp(dati_bmp, size, metodo):
-    W, H = size
+def da_bmp(dati_bmp, metodo):
+    """File .g4/.m4 (intestazione + pixel) da un BMP già alla dimensione finale."""
     w, h, righe = leggi_bmp(dati_bmp)
-    if w > W or h > H:
-        raise ValueError("%dx%d non sta in %dx%d" % (w, h, W, H))
-    return impacchetta(dither(adatta(contrasto(righe), W, H), metodo))
+    return struct.pack("<II", w, h) + impacchetta(dither(contrasto(righe), metodo))
 
 
-def sips_bmp(immagine, size, tmp):
-    """Scala la copertina per intero dentro size (proporzioni conservate): BMP al più grande possibile."""
+def sips_bmp(immagine, altezza, tmp):
+    """Ridimensiona l'originale una sola volta, ad altezza fissa e larghezza in proporzione: BMP alla misura finale."""
     info = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(immagine)],
                           check=True, capture_output=True, text=True).stdout.split()
     w, h = int(info[info.index("pixelWidth:") + 1]), int(info[info.index("pixelHeight:") + 1])
-    tw, th = dimensioni(w, h, *size)
-    out = tmp / ("o%d.bmp" % size[0])
+    tw, th = dimensioni(w, h, altezza, LARGHEZZA_MAX)
+    out = tmp / ("o%d.bmp" % altezza)
     subprocess.run(["sips", "-s", "format", "bmp", "--resampleHeightWidth", str(th), str(tw), str(immagine), "--out", str(out)],
                    check=True, capture_output=True)
     return out.read_bytes()
@@ -161,8 +159,8 @@ def main():
             img.write_bytes(trovata[0])
             try:
                 id_ = id_copertina(percorso)
-                for size, metodo, ext in ((GRANDE, "fs", "g4"), (MINI, "bayer", "m4")):
-                    (uscita / f"{id_}.{ext}").write_bytes(da_bmp(sips_bmp(img, size, tmp), size, metodo))
+                for altezza, ext in ((ALTEZZA_G4, "g4"), (ALTEZZA_M4, "m4")):
+                    (uscita / f"{id_}.{ext}").write_bytes(da_bmp(sips_bmp(img, altezza, tmp), "fs"))
                 fatti += 1
             except (OSError, ValueError, subprocess.CalledProcessError):
                 mancanti += 1

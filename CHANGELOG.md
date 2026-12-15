@@ -4,6 +4,10 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 
 ## Non rilasciato
 
+**Libreria: copertine centrate, barra tolta, testi neri (15 dicembre, non ancora installato)**
+- Ogni copertina ha la stessa altezza, la larghezza della sua proporzione, è centrata nella cella e mai tagliata. La barra in basso della Libreria è tolta. I testi della Libreria e i neri delle copertine sono nero puro (eccezione voluta al tema, solo lì).
+- **Cambia il formato** di `.g4` e `.m4`: 8 byte di intestazione (larghezza e altezza reali) e poi i pixel. Le copertine vecchie non si leggono più (si vede la copertina disegnata): vanno rigenerate sul Mac con `strumenti/copertine_kindle.py`, dagli originali dell'EPUB, e ricopiate (con backup di `copertine/`).
+
 **Modifica e Ripristina del titolo si vedono subito (15 dicembre, non ancora installato)**
 - Dopo "Modifica autore e titolo" o "Ripristina" la Libreria mostra subito il titolo nuovo, senza riavviare Brace. Se la scrittura di `metadati.tsv` fallisce, la lista resta com'era e compare il messaggio. Nessun cambio di formato dei file.
 

@@ -11,7 +11,7 @@
 #   make avvia      avvia Brace sul Kindle via SSH (come dal menu KUAL)
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
-#   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore), barra della Libreria, metadati.tsv
+#   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore), titoli e colonne della Libreria, metadati.tsv
 #   make clean
 #
 # Serve Zig come cross-compilatore (su Mac: brew install zig).
@@ -60,7 +60,7 @@ build/test-copertine: strumenti/prova/test-copertine.c src/copertina.c src/canva
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-copertine.c src/copertina.c src/canvas.c src/util.c -lm
 
-# Test host della barra della Libreria (titolo a capo, stato) e del confronto 3 / 4 colonne con i font veri.
+# Test host dei titoli della Libreria (2 righe) e del confronto 3 / 4 colonne con i font veri.
 build/test-barra: strumenti/prova/test-barra.c src/copertina.c src/font.c src/canvas.c src/util.c $(HDR)
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-barra.c src/copertina.c src/font.c src/canvas.c src/util.c -lm

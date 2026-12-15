@@ -71,11 +71,16 @@ int settings_save(const Settings *s, const char *path, const char *header);
 #define TEMA_INCHIOSTRO 0x1A          /* grey level of the ink */
 #define TEMA_GRIGI 16                 /* greys in the scale, paper and ink included */
 #define TEMA_TONO(i) ((uint8_t)(TEMA_CARTA - ((i) * (TEMA_CARTA - TEMA_INCHIOSTRO) + 7) / 15))
-#define TEMA_INK(i) ((uint8_t)((i) * 17)) /* logical ink of grey i */
+#define TEMA_INK(i) ((uint8_t)((i) == 15 ? 254 : (i) * 17)) /* logical ink of grey i (the last, ink, is 254) */
+#define G_NERO_PURO 255 /* pure black on screen (0): only the texts of the Libreria and the cover files */
 
 /* Grey level (0x1A..0xFA) shown on screen for a logical ink value. */
 static inline uint8_t tema_rgb(uint8_t ink)
 {
+    if (ink == G_NERO_PURO)
+        return 0x00;
+    if (ink == 254)
+        return TEMA_INCHIOSTRO;
     return (uint8_t)(TEMA_CARTA - ((int)ink * (TEMA_CARTA - TEMA_INCHIOSTRO) + 127) / 255);
 }
 
@@ -204,17 +209,17 @@ int cover_model_for(const char *title, const char *author, const char *publisher
 void cover_describe(const char *title, const char *author, const char *publisher, char *out, size_t n);
 void cover_draw(Canvas *c, float x, float y, float w, float h, const char *title, const char *author,
                 const char *publisher, float border);
-/* Copertine originali pre-generate (src/copertina.c): 1 se disegnate, 0 se manca il file (poi cover_draw). */
-#define COVER_G4_W 240
+/* Copertine originali pre-generate (src/copertina.c): 1 se disegnate, 0 se manca il file (poi cover_draw).
+ * <id>.g4 e <id>.m4: intestazione (larghezza, altezza reali, 4 byte little-endian ciascuna) e pixel a 4 bit.
+ * Altezza fissa per tutte (.m4 = la copertina nella cella della Libreria, .g4 = a schermo grande). */
 #define COVER_G4_H 320
-#define COVER_M4_W 68
-#define COVER_M4_H 94
+#define COVER_M4_H 216
+#define COVER_MAX_DIM 1024
 void cover_id(const char *path, char *out, size_t n);
 void cover_fit(int bw, int bh, int sw, int sh, int *w, int *h); /* scala per intero nel riquadro, mai ritagliata */
-int text_wrap(int maxw, int (*wd)(const char *), const char *s, char lines[][160], int max); /* titolo intero, a capo tra le parole */
-const char *book_status(int percent, int finished_hist); /* "Finito" / "In lettura" / "Da leggere" */
 int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, char *l2, size_t n); /* titolo su 2 righe, "..." */
-int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h);
+/* Disegna la copertina nel riquadro (x, y, w, h): intera, in proporzione, centrata; in *out il rettangolo usato. */
+int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h, Rect *out);
 
 /* ------------------------------------------------------------------ book */
 

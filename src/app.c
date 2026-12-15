@@ -323,7 +323,7 @@ static void book_cover(App *a, const LibEntry *e, float x, float y, float w, flo
 {
     char dir[560];
     snprintf(dir, sizeof dir, "%s/copertine", a->base);
-    if (!cover_file_draw(&a->cv, dir, e->path, x, y, w, h))
+    if (!cover_file_draw(&a->cv, dir, e->path, x, y, w, h, NULL))
         cover_draw(&a->cv, x, y, w, h, e->title, e->author, e->publisher, 0);
 }
 
@@ -4580,8 +4580,8 @@ typedef struct {
 #define SM_CAP 58 /* sotto la copertina: titolo (2 righe) e autore */
 #define SM_PITCH (SM_H + SM_CAP + 10)
 #define SM_STEP (SM_W + 16)
-#define BAR_H 150 /* barra fissa in basso con il libro selezionato (Libreria): titolo fino a 3 righe, autore, voto e stato */
-static int g_bar_h; /* altezza riservata in basso: BAR_H nella Libreria, 0 altrove */
+static int g_shelf; /* 1 mentre si disegna la Libreria: i suoi testi sono nero puro */
+#define TX(ink) (g_shelf ? G_NERO_PURO : (ink))
 static int moves_pages; /* page changes of the scrolling screens, for the cleaning flash */
 static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus);
 static int g_sect; /* Libreria: 0 Libreria Kindle, 1 Libri cartacei */
@@ -5231,43 +5231,21 @@ static void layout_shelf(App *a, SLayout *L)
 
 static int w_title(const char *t) { return font_text_width(FACE_SANS, 14, t); }
 
-/* Libreria: copertina intera (mai ritagliata), scalata in proporzione nel riquadro fisso (x, y, w, h), in basso a
- * sinistra; bordino grigio attorno al riquadro perché le copertine chiare non si confondano con la carta. */
+/* Libreria: copertina intera (mai ritagliata), alta quanto il riquadro (x, y, w, h), larga in proporzione alla
+ * copertina vera e centrata nella cella; bordino grigio attorno alla copertina, perché le chiare non si confondano
+ * con la carta. Se la copertina è più larga della cella si scala per intero (resta centrata). */
 static void grid_cover(App *a, const LibEntry *e, int x, int y, int w, int h)
 {
     char dir[560];
-    int cw, ch;
+    Rect r;
     snprintf(dir, sizeof dir, "%s/copertine", a->base);
-    cover_fit(w, h, COVER_G4_W, COVER_G4_H, &cw, &ch);
-    if (!cover_file_draw(&a->cv, dir, e->path, x, y + h - ch, cw, ch)) {
+    if (!cover_file_draw(&a->cv, dir, e->path, x, y, w, h, &r)) {
+        int cw, ch;
         cover_fit(w, h, 160, 232, &cw, &ch); /* la copertina disegnata è 160 x 232 */
-        cover_draw(&a->cv, x, y + h - ch, cw, ch, e->title, e->author, e->publisher, 0);
+        r = (Rect){ x + (w - cw) / 2, y + (h - ch) / 2, cw, ch };
+        cover_draw(&a->cv, r.x, r.y, r.w, r.h, e->title, e->author, e->publisher, 0);
     }
-    canvas_frame(&a->cv, x, y, w, h, 1, G_SMOG);
-}
-
-static int w_bar(const char *t) { return font_text_width(FACE_SANS_MEDIUM, 18, t); }
-
-/* Barra fissa in basso della Libreria: il libro selezionato per intero (titolo a capo, mai tagliato), autore,
- * voto a stelle e stato. Per una raccolta solo il nome. Si ridisegna sopra la griglia, che resta visibile. */
-static void shelf_bar(App *a, const SItem *it)
-{
-    Canvas *c = &a->cv;
-    int y0 = a->H - BAR_H;
-    canvas_fill(c, 0, y0, a->W, BAR_H, G_CARTA);
-    canvas_fill(c, 0, y0, a->W, 2, G_NERO);
-    const LibEntry *e = it->coll == 1 || it->coll >= 4 || it->coll == 2 ? NULL : it->e;
-    const char *title = e ? e->title : it->coll == 1 ? it->big.name : "";
-    char lines[3][160];
-    int n = text_wrap(536, w_bar, title ? title : "", lines, 3);
-    for (int k = 0; k < n; k++)
-        font_draw_text(c, FACE_SANS_MEDIUM, 18, 32, ui_baseline(FACE_SANS_MEDIUM, 18, y0 + 10 + k * 23, 23), lines[k], G_NERO, 540);
-    if (!e)
-        return;
-    if (e->author && *e->author)
-        font_draw_text(c, FACE_SANS, 16, 32, ui_baseline(FACE_SANS, 16, y0 + 82, 21), e->author, G_CENERE, 536);
-    stars_draw(c, 32, y0 + 112, e->rating2, G_NERO);
-    text_right(c, FACE_SANS_MEDIUM, 16, 568, ui_baseline(FACE_SANS_MEDIUM, 16, y0 + 112, 21), book_status(e->percent, e->finished_hist), G_NERO);
+    canvas_frame(&a->cv, r.x, r.y, r.w, r.h, 1, G_SMOG);
 }
 
 static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
@@ -5278,7 +5256,7 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
     if (it->coll >= 4) { /* section tab: the active one in SemiBold with a 3 px line */
         int act = it->coll - 4 == g_sect;
         Face f = act ? FACE_SANS_MEDIUM : FACE_SANS;
-        font_draw_text(c, f, 18, x, ui_baseline(f, 18, yy, 23), it->cap, act ? G_NERO : G_CENERE, 300);
+        font_draw_text(c, f, 18, x, ui_baseline(f, 18, yy, 23), it->cap, TX(act ? G_NERO : G_CENERE), 300);
         if (act)
             canvas_fill(c, x, yy + 29, it->w, 3, G_NERO);
         return;
@@ -5295,7 +5273,7 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         else
             dashed2(c, x, yy, SM_W, SM_H, G_NERO);
         int pw = font_text_width(FACE_SANS, 48, "+");
-        font_draw_text(c, FACE_SANS, 48, x + (SM_W - pw) / 2, ui_baseline(FACE_SANS, 48, yy + (SM_H - 60) / 2, 60), "+", G_NERO, 0);
+        font_draw_text(c, FACE_SANS, 48, x + (SM_W - pw) / 2, ui_baseline(FACE_SANS, 48, yy + (SM_H - 60) / 2, 60), "+", TX(G_NERO), 0);
     } else if (it->coll == 3) { /* paper book */
         const PaperEntry *p = &a->lib.paper[it->big.count];
         cover_draw(c, x + 4, yy + 4, SM_W - 8, SM_H - 8, p->title, p->author, p->publisher, 0);
@@ -5326,11 +5304,11 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         char l1[160], l2[160];
         int n = text_two_lines(SM_W + 4, w_title, it->e->title ? it->e->title : "", l1, l2, sizeof l1);
         for (int k = 0; k < n; k++)
-            font_draw_text(c, FACE_SANS, 14, x, ui_baseline(FACE_SANS, 14, yy + SM_H + 6 + k * 17, 17), k ? l2 : l1, G_NERO, SM_W + 8);
+            font_draw_text(c, FACE_SANS, 14, x, ui_baseline(FACE_SANS, 14, yy + SM_H + 6 + k * 17, 17), k ? l2 : l1, TX(G_NERO), SM_W + 8);
         if (it->cap[0])
-            font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, yy + SM_H + 6 + n * 17, 15), it->cap, G_CENERE, SM_W + 8);
+            font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, yy + SM_H + 6 + n * 17, 15), it->cap, TX(G_CENERE), SM_W + 8);
     } else if (it->cap[0])
-        font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + SM_H + 6, 15), it->cap, G_NERO, SM_W + 8);
+        font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + SM_H + 6, 15), it->cap, TX(G_NERO), SM_W + 8);
 }
 
 static void sl_draw_deco(App *a, const Deco *d, int scroll)
@@ -5339,17 +5317,17 @@ static void sl_draw_deco(App *a, const Deco *d, int scroll)
     int y = (int)lrintf(d->y) - scroll;
     switch (d->type) {
     case 0:
-        ui_title(c, y, d->t1);
-        text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, y + 35, 21), d->t2, G_CENERE);
+        font_draw_text(c, FACE_SANS_MEDIUM, 28, 32, ui_baseline(FACE_SANS_MEDIUM, 28, y + 24, 33.6f), d->t1, TX(G_NERO), c->w - 64);
+        text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, y + 35, 21), d->t2, TX(G_CENERE));
         break;
     case 1:
-        font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, G_NERO, 536);
+        font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, TX(G_NERO), 536);
         canvas_fill(c, 32, y + 36, 536, 2, G_NERO);
         if (d->t2[0])
-            text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, y + 7, 21), d->t2, G_CENERE);
+            text_right(c, FACE_SANS, 16, 568, ui_baseline(FACE_SANS, 16, y + 7, 21), d->t2, TX(G_CENERE));
         break;
-    case 2: font_draw_text(c, FACE_SANS_MEDIUM, 18, 32, ui_baseline(FACE_SANS_MEDIUM, 18, y, 23), d->t1, G_NERO, 536); break;
-    case 4: font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, G_NERO, 536); break;
+    case 2: font_draw_text(c, FACE_SANS_MEDIUM, 18, 32, ui_baseline(FACE_SANS_MEDIUM, 18, y, 23), d->t1, TX(G_NERO), 536); break;
+    case 4: font_draw_text(c, FACE_SANS_MEDIUM, 24, 32, ui_baseline(FACE_SANS_MEDIUM, 24, y, 30), d->t1, TX(G_NERO), 536); break;
     case 5: { /* paragraph, Regular 18 on 26 */
         char line[200] = "";
         int ln = 0;
@@ -5360,17 +5338,17 @@ static void sl_draw_deco(App *a, const Deco *d, int scroll)
             char trial[200];
             snprintf(trial, sizeof trial, "%s%s%.*s", line, *line ? " " : "", (int)wl, p);
             if (*line && font_text_width(FACE_SANS, 18, trial) > 536) {
-                font_draw_text(c, FACE_SANS, 18, 32, ui_baseline(FACE_SANS, 18, y + ln * 26, 23), line, G_NERO, 536);
+                font_draw_text(c, FACE_SANS, 18, 32, ui_baseline(FACE_SANS, 18, y + ln * 26, 23), line, TX(G_NERO), 536);
                 ln++;
                 snprintf(line, sizeof line, "%.*s", (int)wl, p);
             } else
                 snprintf(line, sizeof line, "%s", trial);
             p += wl + (sp ? 1 : 0);
         }
-        font_draw_text(c, FACE_SANS, 18, 32, ui_baseline(FACE_SANS, 18, y + ln * 26, 23), line, G_NERO, 536);
+        font_draw_text(c, FACE_SANS, 18, 32, ui_baseline(FACE_SANS, 18, y + ln * 26, 23), line, TX(G_NERO), 536);
         break;
     }
-    default: font_draw_text(c, FACE_SANS, 16, 32, ui_baseline(FACE_SANS, 16, y, 21), d->t1, G_CENERE, 536); break;
+    default: font_draw_text(c, FACE_SANS, 16, 32, ui_baseline(FACE_SANS, 16, y, 21), d->t1, TX(G_CENERE), 536); break;
     }
 }
 
@@ -5389,8 +5367,6 @@ static void sl_draw(App *a, SLayout *L, int scroll, int sel, int home)
         home_header(a, NULL);
     else
         ui_header(&a->cv, a->name, NULL, -1);
-    if (g_bar_h && sel >= 0 && sel < L->n)
-        shelf_bar(a, &L->it[sel]);
 }
 
 /* The item above or below 'cur' (same column or the nearest one); -1 if none. */
@@ -5418,7 +5394,7 @@ static int sl_vertical(const SLayout *L, int cur, int dir)
 static int sl_scroll_for(App *a, const SLayout *L, int sel, int scroll)
 {
     const SItem *it = &L->it[sel];
-    int cap = SM_CAP, H = a->H - g_bar_h; /* la barra in basso non copre la griglia: si scorre sopra di lei */
+    int cap = SM_CAP, H = a->H;
     int top = it->reveal - 52, bot = (int)it->y + it->h + cap - (H - 10);
     /* Pages, not lines (Simone, 2 Dec): going down the item lands at the top with its heading, so the next
      * rows are already on screen; going up it lands at the bottom, with the rows above it. No scroll while
@@ -5452,7 +5428,7 @@ static int shelf_run(App *a, int home, LibEntry *focus)
     int mode_changed = 1;
     if (!home)
         g_sect = 0;
-    g_bar_h = home ? 0 : BAR_H;
+    g_shelf = !home;
     for (;;) {
         if (mode_changed) {
             LibEntry *keep = focus;
@@ -5660,10 +5636,6 @@ static int shelf_run(App *a, int home, LibEntry *focus)
         }
         sl_draw_item(a, &L.it[old], scroll, 0);
         sl_draw_item(a, &L.it[sel], scroll, 1);
-        if (g_bar_h) {
-            shelf_bar(a, &L.it[sel]);
-            display_update(&a->cv, (Rect){ 0, a->H - BAR_H, a->W, BAR_H }, REFRESH_PARTIAL);
-        }
         if (++moves % 50 == 0)
             full(a, REFRESH_FULL);
         else
@@ -5675,7 +5647,7 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             }
     }
 out:
-    g_bar_h = 0;
+    g_shelf = 0;
     sl_free(&L);
     return result;
 }

@@ -4,6 +4,14 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 
 ## Non rilasciato
 
+**Copertine originali (15 dicembre, non ancora installato)**
+- Brace legge le copertine originali pre-generate da `/mnt/us/carbonella/copertine/`: `<id>.g4` (240x320, grande) e
+  `<id>.m4` (68x94, miniatura), 16 grigi, 4 bit per pixel. Vale per standby, Libro, Home, Letti e Libreria; se il
+  file manca o è troncato resta la copertina disegnata. Un file alla volta, letto e liberato a ogni disegno.
+- Generatore sul Mac: `strumenti/copertine_kindle.py` (EPUB di `dati/libreria.tsv` in sola lettura, `sips`,
+  contrasto 2-98, gamma 0.8, Floyd-Steinberg sul grande e Bayer 4x4 sulla miniatura). Formato e `<id>` nel
+  commento in testa al file. `make test` controlla anche questo (`build/test-copertine`, `tests/test_copertine_kindle.py`).
+
 **Brace, passo 1 (10 dicembre, non ancora installato)**
 - Il nome visibile è **Brace**: Home, menu (versione in fondo), standby senza libro, menu KUAL ("Apri Brace"),
   impostazioni, README e docs. Repo, cartelle sul Kindle e simboli nel codice restano `carbonella`.

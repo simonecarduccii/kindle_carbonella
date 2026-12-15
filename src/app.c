@@ -318,6 +318,15 @@ static void message(App *a, const char *title, const char *line2, RefreshKind ki
 
 /* ------------------------------------------------------------ standby */
 
+/* Copertina originale pre-generata (<base>/copertine/<id>.g4 o .m4) se c'è, altrimenti quella disegnata. */
+static void book_cover(App *a, const LibEntry *e, float x, float y, float w, float h)
+{
+    char dir[560];
+    snprintf(dir, sizeof dir, "%s/copertine", a->base);
+    if (!cover_file_draw(&a->cv, dir, e->path, x, y, w, h))
+        cover_draw(&a->cv, x, y, w, h, e->title, e->author, e->publisher, 0);
+}
+
 /* The Kindle is going to sleep: the cover of the book full screen (Simone's design); when it
  * wakes up, the screen comes back as it was. */
 static void standby(App *a)
@@ -328,7 +337,7 @@ static void standby(App *a)
     LibEntry *e = a->entry && a->book ? a->entry : (a->lib.n > 0 ? &a->lib.e[0] : NULL);
     canvas_clear(&a->cv, G_CARTA);
     if (e)
-        cover_draw(&a->cv, 0, 0, a->W, a->H, e->title, e->author, e->publisher, 0);
+        book_cover(a, e, 0, 0, a->W, a->H);
     else
         cover_draw(&a->cv, 0, 0, a->W, a->H, "Brace", a->name, "", 0);
     full(a, REFRESH_FULL);
@@ -390,7 +399,7 @@ static Key light_standby(App *a)
     LibEntry *e = a->entry && a->book ? a->entry : (a->lib.n > 0 ? &a->lib.e[0] : NULL);
     canvas_clear(&a->cv, G_CARTA);
     if (e)
-        cover_draw(&a->cv, 0, 0, a->W, a->H, e->title, e->author, e->publisher, 0);
+        book_cover(a, e, 0, 0, a->W, a->H);
     else
         cover_draw(&a->cv, 0, 0, a->W, a->H, "Brace", a->name, "", 0);
     full(a, REFRESH_FULL);
@@ -3648,7 +3657,7 @@ static void draw_cell(App *a, const Cell *c, float x, float y, int focus)
     /* "Focus = cornice nera di 3 px" (v0.6): a square frame around the cell, the cover does not move */
     frame_clip(cv, x, y);
     if (c->kind == CELL_BOOK) {
-        cover_draw(cv, x + 4.3f, y + 4.3f, 172.064f, 229.41f, c->e->title, c->e->author, c->e->publisher, 0);
+        book_cover(a, c->e, x + 4.3f, y + 4.3f, 172.064f, 229.41f);
     } else {
         folder_binders(a, x, y);
     }
@@ -4543,7 +4552,7 @@ static int ghost_card(App *a, const LibEntry *e)
     canvas_fill(c, x, y, w, hgt, G_CARTA);
     canvas_frame(c, x, y, w, hgt, 2, G_NERO);
     int ix = x + 26, iy = y + 26;
-    cover_draw(c, ix, iy, 96, 128, e->title, e->author, e->publisher, 0);
+    book_cover(a, e, ix, iy, 96, 128);
     canvas_frame(c, ix, iy, 96, 128, 2, G_NERO);
     font_draw_text(c, FACE_SANS_MEDIUM, 24, ix + 116, ui_baseline(FACE_SANS_MEDIUM, 24, iy, 31), e->title, G_NERO, 336);
     font_draw_text(c, FACE_SANS_MEDIUM, 18, ix + 116, ui_baseline(FACE_SANS_MEDIUM, 18, iy + 37, 23), e->author, G_NERO,
@@ -4821,7 +4830,7 @@ static void rpage_draw_item(App *a, const RList *R, const RPage *pg, int i, int 
     rpage_item_pos(i, &x, &y);
     canvas_noclip(c);
     canvas_fill(c, x - 2, y - 2, RG_W + 4, RG_H + 4 + 4 + 15 + 2, G_CARTA);
-    cover_draw(c, x + 4, y + 4, 68, 94, e->title, e->author, e->publisher, 0);
+    book_cover(a, e, x + 4, y + 4, 68, 94);
     if (focus)
         canvas_frame(c, x, y, RG_W, RG_H, 3, G_NERO);
     else if (is_ghost(e))
@@ -5284,7 +5293,7 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         folder_binders_sized(a, x + 4, yy + 4 + 1.5f, 114, 152);
         canvas_noclip(c);
     } else
-        cover_draw(c, x + 4, yy + 4, 114, 155, it->e->title, it->e->author, it->e->publisher, 0);
+        book_cover(a, it->e, x + 4, yy + 4, 114, 155);
     if (it->coll == 2 || it->coll == 3) {
         /* frame already drawn */
     } else if (focus)

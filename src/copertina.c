@@ -148,3 +148,34 @@ int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, c
     }
     return 2;
 }
+
+/* Titolo intero su più righe larghe maxw (a capo tra le parole, mai tagliato con "..."): ritorna le righe usate,
+ * al massimo max. shortcut: oltre max righe il resto non si vede, la barra ne riserva 3 (circa 130 caratteri). */
+int text_wrap(int maxw, int (*wd)(const char *), const char *s, char lines[][160], int max)
+{
+    int n = 0;
+    while (n < max) {
+        char rest[256], l2[160];
+        snprintf(rest, sizeof rest, "%s", s);
+        /* text_two_lines mette in l1 quanto sta in una riga (parola lunga spezzata a caratteri) e in l2 il resto */
+        int k = text_two_lines(maxw, wd, rest, lines[n], l2, 160);
+        if (k == 0)
+            break;
+        n++;
+        if (k == 1)
+            break;
+        size_t used = strlen(lines[n - 1]);
+        while (*s == ' ')
+            s++;
+        s += used;
+        while (*s == ' ')
+            s++;
+    }
+    return n;
+}
+
+/* Stato del libro per la barra della Libreria: finito (percentuale 100 o nello storico), in lettura, da iniziare. */
+const char *book_status(int percent, int finished_hist)
+{
+    return finished_hist || percent >= 100 ? "Finito" : percent > 0 ? "In lettura" : "Da leggere";
+}

@@ -31,6 +31,19 @@ int main(void)
         int sx = prima.x, dx = 600 - (ultima.x + ultima.w);
         CHECK(sx >= 0 && dx >= 0 && sx == dx, "margini riga %d: sinistra %d, destra %d", row, sx, dx);
     }
+    /* la Scrivania: la stessa cella con 3 colonne (168 x 224), Libreria e Letti restano a 4 */
+    CHECK(DESK_COLS == 3 && GRID_COLS == 4, "colonne: scrivania %d, griglia %d", DESK_COLS, GRID_COLS);
+    CHECK(GRID_CELL_W(DESK_COLS) == 168 && GRID_CELL_H(DESK_COLS) == 224, "cella scrivania %d x %d", GRID_CELL_W(DESK_COLS), GRID_CELL_H(DESK_COLS));
+    CHECK(GRID_CELL_W(GRID_COLS) == GRID_W && GRID_CELL_H(GRID_COLS) == GRID_H, "stessa formula per la griglia a 4");
+    for (int i = 0; i < 6; i++) {
+        Rect r = grid_cell_rect_n(DESK_COLS, i, 200);
+        CHECK(r.x == 32 + (i % 3) * (168 + GRID_GAP) && r.y == 200 + (i / 3) * (224 + GRID_CAP + GRID_ROW_GAP) && r.w == 168 && r.h == 224,
+              "cella scrivania %d: %d,%d %dx%d", i, r.x, r.y, r.w, r.h);
+    }
+    Rect p0 = grid_cell_rect_n(DESK_COLS, 0, 0), p2 = grid_cell_rect_n(DESK_COLS, 2, 0);
+    CHECK(p0.x == 600 - (p2.x + p2.w), "margini scrivania: %d, %d", p0.x, 600 - (p2.x + p2.w));
+    Rect cd = cover_cell_rect_n(168, 224, 10, 20);
+    CHECK(cd.x == 10 && cd.y == 20 && cd.w == 168 && cd.h == 224, "copertina scrivania intera: %d,%d %dx%d", cd.x, cd.y, cd.w, cd.h);
     /* la copertina riempie la cella: 3:4 in 122 x 163, nessun margine */
     Rect c = cover_cell_rect(10, 20);
     CHECK(c.x == 10 && c.y == 20 && c.w == GRID_W && c.h == GRID_H, "copertina %d,%d %dx%d", c.x, c.y, c.w, c.h);

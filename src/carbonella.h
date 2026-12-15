@@ -225,8 +225,11 @@ int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, c
  * delle copertine disegnate (600 x 800), sotto la copertina il titolo (2 righe) e una riga piccola. */
 #define GRID_COLS 4
 #define GRID_GAP 16
-#define GRID_W ((536 - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS)
-#define GRID_H ((GRID_W * 4 + 2) / 3)
+#define GRID_CELL_W(cols) ((536 - ((cols) - 1) * GRID_GAP) / (cols)) /* la cella con `cols` colonne: un solo componente */
+#define GRID_CELL_H(cols) ((GRID_CELL_W(cols) * 4 + 2) / 3)
+#define GRID_W GRID_CELL_W(GRID_COLS)
+#define GRID_H GRID_CELL_H(GRID_COLS)
+#define DESK_COLS 3 /* la Scrivania: la stessa cella a 3 colonne (168 x 224) */
 #define GRID_CAP 38 /* sotto la copertina: due righe piccole, autore e pagine */
 #define GRID_TEXT_END 37 /* dove finiscono le due righe di testo, sotto il bordo della copertina */
 #define GRID_ROW_GAP 14  /* un po' di aria tra il testo e i libri della riga dopo (con GRID_CAP: 15 px in tutto) */
@@ -245,8 +248,10 @@ int page_count(int n, int per_page);
 int page_step(Key k);
 int page_move(int page, int pages, int step);
 void page_indicator(int page1, int pages, char *out, size_t n);
-Rect grid_cell_rect(int i, int y0); /* la cella i (da 0, per righe di GRID_COLS) con la prima riga a y0 */
-Rect cover_cell_rect(int x, int y); /* dove si disegna la copertina nella cella (x, y): la cella intera */
+Rect grid_cell_rect_n(int cols, int i, int y0); /* la cella i (da 0, per righe di `cols`) con la prima riga a y0 */
+#define grid_cell_rect(i, y0) grid_cell_rect_n(GRID_COLS, i, y0)
+Rect cover_cell_rect_n(int w, int h, int x, int y); /* dove si disegna la copertina nella cella (x, y) w x h: la cella intera */
+#define cover_cell_rect(x, y) cover_cell_rect_n(GRID_W, GRID_H, x, y)
 /* Disegna la copertina nel riquadro (x, y, w, h): intera, in proporzione, centrata; in *out il rettangolo usato. */
 int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h, Rect *out);
 

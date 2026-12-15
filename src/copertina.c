@@ -140,16 +140,17 @@ void page_indicator(int page1, int pages, char *out, size_t n)
 }
 
 /* La copertina disegnata (600 x 800) scalata per intero nella cella della griglia, centrata: è la cella intera. */
-Rect cover_cell_rect(int x, int y)
+Rect cover_cell_rect_n(int cw, int ch, int x, int y)
 {
     int w, h;
-    cover_fit(GRID_W, GRID_H, 600, 800, &w, &h);
-    return (Rect){ x + (GRID_W - w) / 2, y + (GRID_H - h) / 2, w, h };
+    cover_fit(cw, ch, 600, 800, &w, &h);
+    return (Rect){ x + (cw - w) / 2, y + (ch - h) / 2, w, h };
 }
 
-Rect grid_cell_rect(int i, int y0)
+Rect grid_cell_rect_n(int cols, int i, int y0)
 {
-    return (Rect){ 32 + (i % GRID_COLS) * GRID_STEP, y0 + (i / GRID_COLS) * GRID_PITCH, GRID_W, GRID_H };
+    int w = GRID_CELL_W(cols), h = GRID_CELL_H(cols);
+    return (Rect){ 32 + (i % cols) * (w + GRID_GAP), y0 + (i / cols) * (h + GRID_CAP + GRID_ROW_GAP), w, h };
 }
 
 /* Titolo su al massimo 2 righe larghe maxw (wd = larghezza in px di una stringa): a capo tra le parole,

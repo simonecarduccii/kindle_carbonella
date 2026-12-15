@@ -3289,17 +3289,11 @@ static void finish_ask(App *a, const char *path)
         return;
     if (!confirm_popup(a, "Segna come finito?"))
         return;
-    time_t now = time(NULL);
-    long long when = storico_archived_date(a->data, e->title); /* a date kept by the archive is never overwritten */
-    if (storico_mark_finished(a->data, e->title, e->author ? e->author : "", e->publisher ? e->publisher : "", e->book_pages, when ? when : now) < 0) {
+    if (library_finish(&a->lib, a->data, e, time(NULL)) < 0) { /* a date kept by the archive is never overwritten */
         message(a, "Non salvato", "Non riesco a scrivere lo storico.", REFRESH_PARTIAL);
         input_wait(2500, NULL);
         return;
     }
-    e->finished_hist = 1;
-    e->percent = 100;
-    e->last_read = when ? when : now;
-    library_save_positions(&a->lib, a->data); /* the book is read now: 100% */
     log_msg("marked as finished: %s", e->path);
 }
 
@@ -4072,10 +4066,11 @@ static void goal_step(App *a, int dir)
 /* "Segna come finito": the focused book goes among the books read. */
 static void mark_finished(App *a, LibEntry *e)
 {
-    e->percent = 100;
-    long long was = storico_archived_date(a->data, e->title);
-    e->last_read = was ? was : time(NULL);
-    library_save_positions(&a->lib, a->data);
+    if (library_finish(&a->lib, a->data, e, time(NULL)) < 0) {
+        message(a, "Non salvato", "Non riesco a scrivere lo storico.", REFRESH_PARTIAL);
+        input_wait(2500, NULL);
+        return;
+    }
     log_msg("marked as finished: %s", e->path);
     message(a, "Segnato come finito", e->title, REFRESH_PARTIAL);
     input_wait(1500, NULL);

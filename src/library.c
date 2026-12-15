@@ -431,6 +431,19 @@ int storico_mark_finished(const char *data_dir, const char *title, const char *a
     return rc;
 }
 
+int library_finish(Library *lib, const char *data_dir, LibEntry *e, long long now)
+{
+    long long was = storico_archived_date(data_dir, e->title);
+    if (storico_mark_finished(data_dir, e->title, e->author ? e->author : "", e->publisher ? e->publisher : "",
+                              e->book_pages, was ? was : now) < 0)
+        return -1;
+    e->finished_hist = 1;
+    e->percent = 100;
+    e->last_read = was ? was : now;
+    library_save_positions(lib, data_dir);
+    return 0;
+}
+
 static long long parse_day(const char *s, int *prec);
 static void day_str(long long when, char *out, size_t n)
 {

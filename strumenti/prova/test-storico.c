@@ -147,6 +147,52 @@ int main(void)
     assert(storico_archived_date(dir, "Letto Qui") == a1);
     snprintf(tmp, sizeof tmp, "%s.tmp", arch);
     assert(access(tmp, F_OK) != 0);
+    /* Segna come finito dal menu: riga nello storico con la data di oggi, altre righe intatte, poi finito ovunque */
+    LibEntry m[1];
+    memset(m, 0, sizeof m);
+    m[0].title = "Da Segnare";
+    m[0].author = "Autore M";
+    m[0].path = "/tmp/finto-da-segnare.epub";
+    m[0].percent = 40;
+    Library ml;
+    memset(&ml, 0, sizeof ml);
+    ml.e = m; ml.n = 1;
+    d = read_file(path, NULL);
+    before = strdup(d);
+    free(d);
+    assert(!book_finished(&m[0]));
+    assert(library_finish(&ml, dir, &m[0], oggi) == 0);
+    d = read_file(path, NULL);
+    assert(!strncmp(d, before, strlen(before)) && strstr(d, "Da Segnare\tAutore M"));
+    free(d);
+    free(before);
+    char today[16];
+    struct tm tn2;
+    time_t tn = (time_t)oggi;
+    localtime_r(&tn, &tn2);
+    snprintf(today, sizeof today, "%04d-%02d-%02d", tn2.tm_year + 1900, tn2.tm_mon + 1, tn2.tm_mday);
+    d = read_file(path, NULL);
+    assert(strstr(d, "Da Segnare\tAutore M\t\t") && strstr(strstr(d, "Da Segnare"), today));
+    free(d);
+    assert(m[0].finished_hist && m[0].percent == 100 && book_finished(&m[0]));
+    for (int mode = HM_LEGACY; mode <= HM_READ; mode++) {
+        int ids[12], n2 = home_menu_ids(mode, book_finished(&m[0]), ids), unf = 0, mark = 0;
+        for (int i = 0; i < n2; i++) {
+            unf += ids[i] == R_UNFINISH;
+            mark += ids[i] == R_FINISHED;
+        }
+        assert(unf == 1 && mark == 0);
+    }
+    /* una sola riga per libro: un secondo segna non la duplica */
+    assert(library_finish(&ml, dir, &m[0], oggi + 86400) == 0);
+    d = read_file(path, NULL);
+    assert(strstr(d, "Da Segnare") && !strstr(strstr(d, "Da Segnare") + 1, "Da Segnare"));
+    free(d);
+    {
+        char dd[300];
+        snprintf(dd, sizeof dd, "%s/posizioni.tsv", dir);
+        unlink(dd);
+    }
     unlink(arch);
     unlink(path);
     rmdir(dir);

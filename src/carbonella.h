@@ -495,6 +495,9 @@ int storico_mark_finished(const char *data_dir, const char *title, const char *a
                           int pages, long long when); /* 1 written, 0 date already there, -1 error */
 int storico_unfinish(const char *data_dir, const char *title, const char *author, long long finished_when,
                      long long now); /* 1 done (line archived in storico_archivio.tsv), -1 error */
+/* Marks the book finished everywhere: its line in storico.tsv (the date kept by the archive, else `now`; a date already
+ * there stays), the tick, 100% and the date read, positions saved. 0 done, -1 storico.tsv not written (book unchanged). */
+int library_finish(Library *lib, const char *data_dir, LibEntry *e, long long now);
 long long storico_archived_date(const char *data_dir, const char *title); /* day kept by the archive, 0 = none */
 LibEntry *library_find_title(Library *lib, const char *title, const char *author);
 void reading_log(const char *data_dir, const char *path, long long start, long long end, int pages);

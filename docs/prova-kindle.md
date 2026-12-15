@@ -58,3 +58,4 @@ Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Brace da KUA
 
 ## Modifica autore e titolo (Brace, passo 4)
 - [ ] Libreria > Menu su un libro > "Modifica autore e titolo": scrivi il titolo, "Avanti", scrivi l'autore, "Fatto": barra e griglia mostrano i nuovi dati, `dati/metadati.tsv` ha la riga e c'è la copia `.bak` del giorno; "Ripristina autore e titolo" riporta i dati dell'EPUB e lascia la riga vuota nel file.
+- [ ] Dopo la correzione di un libro che aveva un voto (e magari era sulla scrivania): il voto e la scrivania sono ancora quelli di prima; cambia il voto e `dati/voti.tsv` ha una riga nuova col percorso in fondo, mentre la riga vecchia col titolo originale resta.

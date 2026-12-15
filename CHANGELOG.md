@@ -4,6 +4,9 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 
 ## Non rilasciato
 
+**Voto e scrivania non si perdono più dopo una correzione (15 dicembre, non ancora installato)**
+- Voto (`voti.tsv`, 4ª colonna) e scrivania (`scrivania.tsv`, 3ª colonna) ora si salvano anche col percorso del file EPUB, la chiave già usata da posizioni e metadati. In lettura vale il percorso; le righe vecchie (solo titolo e autore) si trovano ancora, anche con il titolo originale dell'EPUB dopo una correzione. Nessun file viene riscritto in massa e il vecchio voto resta nel file.
+
 **Modifica di autore e titolo dal Kindle (15 dicembre, non ancora installato)**
 - Dal menu del libro selezionato: "Modifica autore e titolo" (tastiera a schermo, titolo poi autore) e, se già corretto, "Ripristina autore e titolo". La correzione va in `dati/metadati.tsv` (percorso, titolo, autore; vince l'ultima riga e il file batte l'EPUB, che non viene mai toccato). Ripristinare aggiunge una riga vuota: nessuna riga si cancella. Copia datata `metadati.tsv.AAAAMMGG.bak` prima della prima scrittura del giorno, scrittura atomica. Storico e spunta dei finiti usano il titolo corretto.
 

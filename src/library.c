@@ -352,9 +352,27 @@ LibEntry *library_find_title(Library *lib, const char *title, const char *author
     return NULL;
 }
 
-/* voti.tsv: titolo <TAB> autore <TAB> voto in mezzi punti 0..10. Wins over the history's stars (x2).
- * Books are matched by title and author, as pagine_carta.tsv does. */
-static void ratings_apply(Library *lib, const char *data_dir)
+/* Old-style line (title, author): matches the book's current title/author or the EPUB's own, so a line saved
+ * before a correction in metadati.tsv still finds it. kt/ka are match_key()s; an empty author matches any. */
+static int same_book(const LibEntry *e, const char *kt, const char *ka)
+{
+    const char *t[2] = { e->title, e->epub_title }, *a[2] = { e->author, e->epub_author };
+    for (int k = 0; k < 2; k++) {
+        if (!t[k])
+            continue;
+        char et[256], ea[256];
+        match_key(t[k], et, sizeof et);
+        match_key(a[k] ? a[k] : "", ea, sizeof ea);
+        if (!strcmp(kt, et) && (!ka[0] || !ea[0] || !strcmp(ka, ea)))
+            return 1;
+    }
+    return 0;
+}
+
+/* voti.tsv: titolo <TAB> autore <TAB> voto in mezzi punti 0..10 [<TAB> percorso]. Wins over the history's stars (x2).
+ * The path (same key as posizioni.tsv and metadati.tsv) is the stable key and wins over the title/author of
+ * older lines, which are matched as pagine_carta.tsv does (and also by the EPUB's own title). */
+void ratings_apply(Library *lib, const char *data_dir)
 {
     for (int i = 0; i < lib->nhist; i++) {
         HistEntry *h = &lib->hist[i];
@@ -367,34 +385,44 @@ static void ratings_apply(Library *lib, const char *data_dir)
     char *data = read_file(path, NULL);
     if (!data)
         return;
-    char *save = NULL;
-    for (char *line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
-        line[strcspn(line, "\r")] = 0;
-        char *f[3];
-        if (line[0] == '#' || split_tsv(line, f, 3) < 3)
-            continue;
-        int v = atoi(f[2]);
-        if (v < 0 || v > 10)
-            continue;
-        char kt[256], ka[256];
-        match_key(f[0], kt, sizeof kt);
-        match_key(f[1], ka, sizeof ka);
-        if (!kt[0])
-            continue;
-        for (int i = 0; i < lib->n; i++) {
-            char et[256], ea[256];
-            match_key(lib->e[i].title, et, sizeof et);
-            match_key(lib->e[i].author, ea, sizeof ea);
-            if (!strcmp(kt, et) && (!ka[0] || !ea[0] || !strcmp(ka, ea)))
-                lib->e[i].rating2 = v;
+    for (int pass = 0; pass < 2; pass++) { /* old lines first, then the lines with a path: those win */
+        char *copy = xstrdup(data), *save = NULL;
+        for (char *line = strtok_r(copy, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            line[strcspn(line, "\r")] = 0;
+            char *f[4] = { 0 };
+            if (line[0] == '#' || split_tsv(line, f, 4) < 3)
+                continue;
+            int v = atoi(f[2]);
+            int haspath = f[3] && f[3][0];
+            if (v < 0 || v > 10 || haspath != pass)
+                continue;
+            if (haspath) {
+                LibEntry *e = library_find(lib, f[3]);
+                if (!e)
+                    continue;
+                e->rating2 = v;
+                for (int i = 0; i < lib->nhist; i++)
+                    if (lib->hist[i].book == e)
+                        lib->hist[i].rating2 = v;
+                continue;
+            }
+            char kt[256], ka[256];
+            match_key(f[0], kt, sizeof kt);
+            match_key(f[1], ka, sizeof ka);
+            if (!kt[0])
+                continue;
+            for (int i = 0; i < lib->n; i++)
+                if (same_book(&lib->e[i], kt, ka))
+                    lib->e[i].rating2 = v;
+            for (int i = 0; i < lib->nhist; i++) {
+                char et[256], ea[256];
+                match_key(lib->hist[i].title, et, sizeof et);
+                match_key(lib->hist[i].author, ea, sizeof ea);
+                if (!strcmp(kt, et) && (!ka[0] || !ea[0] || !strcmp(ka, ea)))
+                    lib->hist[i].rating2 = v;
+            }
         }
-        for (int i = 0; i < lib->nhist; i++) {
-            char et[256], ea[256];
-            match_key(lib->hist[i].title, et, sizeof et);
-            match_key(lib->hist[i].author, ea, sizeof ea);
-            if (!strcmp(kt, et) && (!ka[0] || !ea[0] || !strcmp(ka, ea)))
-                lib->hist[i].rating2 = v;
-        }
+        free(copy);
     }
     free(data);
 }
@@ -411,27 +439,29 @@ int rating_set(const char *data_dir, LibEntry *e, int rating2)
     match_key(e->title, kt, sizeof kt);
     match_key(e->author, ka, sizeof ka);
     char *old = read_file(path, NULL);
-    size_t cap = (old ? strlen(old) : 0) + strlen(e->title) + strlen(e->author) + 256, n = 0;
+    size_t cap = (old ? strlen(old) : 0) + strlen(e->title) + strlen(e->author) + (e->path ? strlen(e->path) : 0) + 256, n = 0;
     char *buf = xmalloc(cap);
     if (!old)
         n += snprintf(buf + n, cap - n, "# Voti dati sul Kindle, in mezzi punti (7 = 3,5 stelle); battono lo storico.\n"
-                                        "# titolo<TAB>autore<TAB>voto 0..10\n");
+                                        "# titolo<TAB>autore<TAB>voto 0..10<TAB>percorso (la chiave; titolo e autore valgono solo per le righe vecchie)\n");
     char *save = NULL;
     for (char *line = old ? strtok_r(old, "\n", &save) : NULL; line; line = strtok_r(NULL, "\n", &save)) {
         if (line[0] != '#') {
-            char copy[1024], *f[3];
+            char copy[1024], *f[4] = { 0 };
             snprintf(copy, sizeof copy, "%s", line);
-            if (split_tsv(copy, f, 3) >= 2) {
+            if (split_tsv(copy, f, 4) >= 2) {
                 char lt[256], la[256];
                 match_key(f[0], lt, sizeof lt);
                 match_key(f[1], la, sizeof la);
-                if (!strcmp(lt, kt) && !strcmp(la, ka))
+                /* the book's own line: same path, or an old line (no path) under the current title; an old line under
+                 * a title the book had before a correction stays, nothing is lost */
+                if (e->path && f[3] && f[3][0] ? !strcmp(f[3], e->path) : !(f[3] && f[3][0]) && !strcmp(lt, kt) && !strcmp(la, ka))
                     continue;
             }
         }
         n += snprintf(buf + n, cap - n, "%s\n", line);
     }
-    n += snprintf(buf + n, cap - n, "%s\t%s\t%d\n", e->title, e->author, rating2); /* 0 too: "no vote" beats the history */
+    n += snprintf(buf + n, cap - n, e->path ? "%s\t%s\t%d\t%s\n" : "%s\t%s\t%d\n", e->title, e->author, rating2, e->path); /* 0 too: "no vote" beats the history */
     free(old);
     int rc = write_file_atomic(path, buf, n);
     free(buf);
@@ -444,6 +474,13 @@ int rating_set(const char *data_dir, LibEntry *e, int rating2)
 void metadata_apply(Library *lib, const char *data_dir)
 {
     char path[1024];
+    for (int i = 0; i < lib->n; i++) {
+        LibEntry *e = &lib->e[i];
+        free(e->epub_title);
+        free(e->epub_author);
+        e->epub_title = xstrdup(e->title);
+        e->epub_author = xstrdup(e->author);
+    }
     snprintf(path, sizeof path, "%s/metadati.tsv", data_dir);
     char *data = read_file(path, NULL);
     if (!data)
@@ -615,7 +652,7 @@ char *author_sort_key(const char *author, const char *title, char *out, size_t n
 
 /* ------------------------------------------------------------ scrivania */
 
-static void desk_load(Library *lib, const char *data_dir)
+void desk_load(Library *lib, const char *data_dir)
 {
     char path[1024];
     snprintf(path, sizeof path, "%s/scrivania.tsv", data_dir);
@@ -628,20 +665,20 @@ static void desk_load(Library *lib, const char *data_dir)
         line[strcspn(line, "\r")] = 0;
         if (line[0] == '#' || !line[0])
             continue;
-        char *f[2] = { 0 };
-        if (split_tsv(line, f, 2) < 1)
+        char *f[3] = { 0 };
+        if (split_tsv(line, f, 3) < 1)
             continue;
+        LibEntry *byp = f[2] && f[2][0] ? library_find(lib, f[2]) : NULL; /* the path is the key, title/author the fallback */
+        if (byp && !byp->desk) {
+            byp->desk = ++place;
+            continue;
+        }
         char kt[256], ka[256];
         match_key(f[0], kt, sizeof kt);
         match_key(f[1] ? f[1] : "", ka, sizeof ka);
-        for (int i = 0; i < lib->n; i++) {
+        for (int i = 0; i < lib->n && !byp; i++) {
             LibEntry *e = &lib->e[i];
-            if (e->desk)
-                continue;
-            char et[256], ea[256];
-            match_key(e->title, et, sizeof et);
-            match_key(e->author, ea, sizeof ea);
-            if (!strcmp(kt, et) && (!ka[0] || !strcmp(ka, ea))) {
+            if (!e->desk && same_book(e, kt, ka)) {
                 e->desk = ++place;
                 break;
             }
@@ -671,14 +708,14 @@ static int desk_save(Library *lib, const char *data_dir)
     size_t cap = 256, n = 0;
     for (int p = 1; p <= DESK_MAX; p++)
         if (by[p])
-            cap += strlen(by[p]->title) + strlen(by[p]->author) + 4;
+            cap += strlen(by[p]->title) + strlen(by[p]->author) + strlen(by[p]->path) + 4;
     char *buf = xmalloc(cap);
-    n += snprintf(buf, cap, "# Scrivania: i libri in evidenza sulla Home, in ordine. titolo<TAB>autore\n");
+    n += snprintf(buf, cap, "# Scrivania: i libri in evidenza sulla Home, in ordine. titolo<TAB>autore<TAB>percorso (la chiave)\n");
     int place = 0;
     for (int p = 1; p <= DESK_MAX; p++)
         if (by[p]) {
             by[p]->desk = ++place;
-            n += snprintf(buf + n, cap - n, "%s\t%s\n", by[p]->title, by[p]->author);
+            n += snprintf(buf + n, cap - n, "%s\t%s\t%s\n", by[p]->title, by[p]->author, by[p]->path);
         }
     char path[1024];
     snprintf(path, sizeof path, "%s/scrivania.tsv", data_dir);
@@ -1115,6 +1152,8 @@ void library_free(Library *lib)
         free(lib->e[i].author);
         free(lib->e[i].publisher);
         free(lib->e[i].print_edition);
+        free(lib->e[i].epub_title);
+        free(lib->e[i].epub_author);
     }
     for (int i = 0; i < lib->npaper; i++) {
         free(lib->paper[i].title);

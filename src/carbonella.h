@@ -346,6 +346,7 @@ typedef struct {
     int rating2;           /* rating in half stars 0..10 (7 = 3.5 stars), 0 = none: dati/voti.tsv, else storico*2 */
     int finished_hist;     /* 1 = the history lists it (exact title key): the tick on the cover */
     int edited;            /* 1 = title and/or author come from dati/metadati.tsv, not from the EPUB */
+    char *epub_title, *epub_author; /* the EPUB's own, set by metadata_apply(): voti/scrivania lines saved under them still match */
 } LibEntry;
 
 /* A book of Simone's reading history (dati/storico.tsv), with or without its EPUB on the Kindle. */
@@ -380,9 +381,12 @@ typedef struct {
 /* base_dir: where carbonella.conf and the shipped pagine_carta.tsv are (dati/pagine_carta.tsv wins). */
 void library_scan(Library *lib, const char *books_dir, const char *data_dir, const char *base_dir);
 void library_free(Library *lib);
-/* Rating in half stars (0..10, 0 = none), saved at once in dati/voti.tsv (title, author, rating2). The
+/* Rating in half stars (0..10, 0 = none), saved at once in dati/voti.tsv (title, author, rating2, path: the path is the
+ * stable key, the title only a fallback for old lines). The
  * caller keeps e->rating2 in step: rating_set() sets it. 0 = done, -1 = could not write the file. */
 int rating_set(const char *data_dir, LibEntry *e, int rating2);
+void ratings_apply(Library *lib, const char *data_dir); /* library_scan() runs these two; public for the host tests */
+void desk_load(Library *lib, const char *data_dir);
 /* "3,5 stelle" (Italian decimal comma), "1 stella", "Nessun voto" for 0. */
 static inline void rating_text(int r2, char *out, size_t n)
 {

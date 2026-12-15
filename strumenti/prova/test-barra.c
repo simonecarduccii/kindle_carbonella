@@ -1,4 +1,4 @@
-/* Test host della Libreria: titolo su 2 righe sotto la copertina e confronto 3 / 4 colonne con i font veri di Brace
+/* Test host della Libreria: titolo su 2 righe sotto la copertina e titoli nella griglia a 4 colonne (GRID_COLS) con i font veri di Brace
  * (la barra in basso è stata tolta). Titoli finti, nessun dato personale. Si lancia dalla radice del progetto. */
 #include "carbonella.h"
 
@@ -32,14 +32,14 @@ int main(void)
     font_load("pacchetto/carbonella/fonts");
     if (font_text_width(FACE_SANS, 14, "Dune") > 0) { /* font caricati */
         int nt = (int)(sizeof LUNGHI / sizeof *LUNGHI);
-        for (int cols = 3; cols <= 4; cols++) {
-            int w = (536 - (cols - 1) * 16) / cols, tagliati = 0;
+        {
+            int cols = GRID_COLS, w = GRID_W, tagliati = 0;
             char a[160], b[160];
             for (int i = 0; i < nt; i++) {
                 text_two_lines(w + 4, w_grid, LUNGHI[i], a, b, sizeof a);
                 tagliati += strlen(b) >= 3 && !strcmp(b + strlen(b) - 3, "...");
             }
-            printf("  %d colonne: copertina %d x %d, titoli tagliati sotto la copertina: %d di %d\n", cols, w, (w * 4 + 2) / 3, tagliati, nt);
+            printf("  %d colonne: copertina %d x %d, titoli tagliati sotto la copertina: %d di %d\n", cols, w, GRID_H, tagliati, nt);
         }
     } else
         printf("  (font non trovati: confronto colonne saltato)\n");

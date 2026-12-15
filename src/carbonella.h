@@ -218,10 +218,16 @@ void cover_draw(Canvas *c, float x, float y, float w, float h, const char *title
 void cover_id(const char *path, char *out, size_t n);
 void cover_fit(int bw, int bh, int sw, int sh, int *w, int *h); /* scala per intero nel riquadro, mai ritagliata */
 int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, char *l2, size_t n); /* titolo su 2 righe, "..." */
-/* Cella della Libreria: 3 colonne, copertina 3:4 (168 x 224) come i modelli disegnati (600 x 800). */
-#define SHELF_COLS 3
-#define SM_W ((536 - (SHELF_COLS - 1) * 16) / SHELF_COLS)
-#define SM_H ((SM_W * 4 + 2) / 3)
+/* La griglia unica di Brace (Libreria e Letti): 4 colonne nella colonna di testo (x 32..568), cella 3:4 come i modelli
+ * delle copertine disegnate (600 x 800), sotto la copertina il titolo (2 righe) e una riga piccola. */
+#define GRID_COLS 4
+#define GRID_GAP 16
+#define GRID_W ((536 - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS)
+#define GRID_H ((GRID_W * 4 + 2) / 3)
+#define GRID_CAP 58 /* sotto la copertina: titolo (2 righe) e riga piccola */
+#define GRID_PITCH (GRID_H + GRID_CAP + 10)
+#define GRID_STEP (GRID_W + GRID_GAP)
+Rect grid_cell_rect(int i, int y0); /* la cella i (da 0, per righe di GRID_COLS) con la prima riga a y0 */
 Rect cover_cell_rect(int x, int y); /* dove si disegna la copertina nella cella (x, y): la cella intera */
 /* Disegna la copertina nel riquadro (x, y, w, h): intera, in proporzione, centrata; in *out il rettangolo usato. */
 int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h, Rect *out);

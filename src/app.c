@@ -4572,9 +4572,6 @@ typedef struct {
 } SLayout;
 
 /* Colonne della Libreria (v. docs/prova-kindle.md): larghezza 536 con 16 di spazio, copertina 3:4 */
-#define SM_CAP 58 /* sotto la copertina: titolo (2 righe) e autore */
-#define SM_PITCH (SM_H + SM_CAP + 10)
-#define SM_STEP (SM_W + 16)
 static int g_shelf; /* 1 mentre si disegna la Libreria: i suoi testi sono nero puro */
 #define TX(ink) (g_shelf ? G_NERO_PURO : (ink))
 static int moves_pages; /* page changes of the scrolling screens, for the cleaning flash */
@@ -4670,16 +4667,16 @@ static void sl_small(SLayout *L, LibEntry *e, int col, float y, const char *cap,
 {
     SItem *i = sl_item(L);
     i->small = 1;
-    i->x = 32 + col * SM_STEP;
+    i->x = grid_cell_rect(col, 0).x;
     i->y = y;
-    i->w = SM_W;
-    i->h = SM_H;
+    i->w = GRID_W;
+    i->h = GRID_H;
     i->e = e;
     i->reveal = reveal;
     snprintf(i->cap, sizeof i->cap, "%s", cap);
 }
 
-/* ---------------------------------------------- Libri letti: a page per year, 5 x 5 (Simone, 2 Dec) */
+/* ---------------------------------------------- Libri letti: a page per year, the grid of the Libreria: 4 columns x 2 rows (Simone, 2 Dec) */
 
 static int year_of_read(App *a, const LibEntry *e)
 {
@@ -4692,8 +4689,10 @@ static int year_of_read(App *a, const LibEntry *e)
     return -1;
 }
 
+#define RPAGE_N (GRID_COLS * 2) /* books of a page: two rows of the grid */
+
 typedef struct {
-    int year, part, parts; /* part of the year when it has more than 25 books */
+    int year, part, parts; /* part of the year when it has more than RPAGE_N books */
     int start, n;          /* index in RList.b, how many */
 } RPage;
 
@@ -4706,7 +4705,7 @@ typedef struct {
 
 static const char *MONTHS_SHORT[12] = { "gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic" };
 
-/* The books read (real and without EPUB), most recent first, split in pages of 25 by year. */
+/* The books read (real and without EPUB), most recent first, split in pages of RPAGE_N by year. */
 static void rlist_build(App *a, RList *R)
 {
     memset(R, 0, sizeof *R);
@@ -4722,14 +4721,14 @@ static void rlist_build(App *a, RList *R)
         int y = year_of_read(a, R->b[i]), j = i;
         while (j < R->nb && year_of_read(a, R->b[j]) == y)
             j++;
-        int parts = (j - i + 24) / 25;
+        int parts = (j - i + RPAGE_N - 1) / RPAGE_N;
         for (int p = 0; p < parts; p++) {
             RPage *pg = &R->pg[R->np++];
             pg->year = y;
             pg->part = p + 1;
             pg->parts = parts;
-            pg->start = i + p * 25;
-            pg->n = j - pg->start < 25 ? j - pg->start : 25;
+            pg->start = i + p * RPAGE_N;
+            pg->n = j - pg->start < RPAGE_N ? j - pg->start : RPAGE_N;
         }
         i = j;
     }
@@ -4763,40 +4762,30 @@ static void rpage_title(const RPage *pg, char *out, size_t n)
         snprintf(out, n, "Libri letti · %s", y);
 }
 
-#define RG_X 32
-#define RG_Y 122
-#define RG_W 76
-#define RG_H 102
-#define RG_GX 39
-#define RG_PITCH 130
+#define RPAGE_Y 122 /* the first row of the grid of a page */
 
 static void rpage_item_pos(int i, int *x, int *y)
 {
-    *x = RG_X + (i % 5) * (RG_W + RG_GX);
-    *y = RG_Y + (i / 5) * RG_PITCH;
+    Rect r = grid_cell_rect(i, RPAGE_Y);
+    *x = r.x;
+    *y = r.y;
 }
+
+static void grid_book_draw(App *a, const LibEntry *e, const char *cap, int x, int y, int focus);
 
 static void rpage_draw_item(App *a, const RList *R, const RPage *pg, int i, int focus)
 {
-    Canvas *c = &a->cv;
     LibEntry *e = R->b[pg->start + i];
     int x, y;
+    char cap[24] = "";
     rpage_item_pos(i, &x, &y);
-    canvas_noclip(c);
-    canvas_fill(c, x - 2, y - 2, RG_W + 4, RG_H + 4 + 4 + 15 + 2, G_CARTA);
-    book_cover(a, e, x + 4, y + 4, 68, 94);
-    if (focus)
-        canvas_frame(c, x, y, RG_W, RG_H, 3, G_NERO);
-    else if (is_ghost(e))
-        dashed2(c, x, y, RG_W, RG_H, G_NERO);
-    if (finished_prec(a, e) >= 3 && e->last_read > 0) {
+    if (finished_prec(a, e) >= 3 && e->last_read > 0) { /* the small line under the title: the day it was finished */
         time_t t = (time_t)e->last_read;
         struct tm tm;
         localtime_r(&t, &tm);
-        char cap[24];
         snprintf(cap, sizeof cap, "%d %s", tm.tm_mday, MONTHS_SHORT[tm.tm_mon]);
-        font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, y + RG_H + 4, 15), cap, G_NERO, RG_W + 20);
     }
+    grid_book_draw(a, e, cap, x, y, focus);
 }
 
 static void rpage_draw(App *a, const RList *R, int p, int sel)
@@ -4836,7 +4825,7 @@ static void rpage_draw(App *a, const RList *R, int p, int sel)
     home_header(a, NULL);
 }
 
-/* The page of a year, 5 x 5. -1 back to the desk, or GO_*. Down from the last row: the year before. */
+/* The page of a year, 4 x 2. -1 back to the desk, or GO_*. Down from the last row: the year before. */
 /* Panel of a book in Libri letti (Figma 172:4219): "Apri il libro", day, month, year of the finish date, "Salva la data".
  * Up/down move between rows, left/right change the value, centre acts, back closes.
  * Returns 0 closed, 1 date saved, 2 open the book. */
@@ -4942,17 +4931,17 @@ static int read_run(App *a, int p)
         }
         int raw, old = sel, np = p;
         Key k = wait_key(a, &raw);
-        int col = sel % 5, row = sel / 5, lastrow = (pg->n - 1) / 5;
+        int col = sel % GRID_COLS, row = sel / GRID_COLS, lastrow = (pg->n - 1) / GRID_COLS;
         switch (k) {
         case K_LEFT: sel = sel > 0 ? sel - 1 : sel; break;
         case K_RIGHT: sel = sel + 1 < pg->n ? sel + 1 : sel; break;
         case K_UP:
             if (row > 0)
-                sel -= 5;
+                sel -= GRID_COLS;
             else if (p > 0) {
                 np = p - 1;
-                int lr = (R.pg[np].n - 1) / 5;
-                sel = lr * 5 + col < R.pg[np].n ? lr * 5 + col : R.pg[np].n - 1;
+                int lr = (R.pg[np].n - 1) / GRID_COLS;
+                sel = lr * GRID_COLS + col < R.pg[np].n ? lr * 5 + col : R.pg[np].n - 1;
             } else {
                 result = -1;
                 goto out;
@@ -4960,7 +4949,7 @@ static int read_run(App *a, int p)
             break;
         case K_DOWN:
             if (row < lastrow)
-                sel = sel + 5 < pg->n ? sel + 5 : pg->n - 1;
+                sel = sel + GRID_COLS < pg->n ? sel + GRID_COLS : pg->n - 1;
             else if (p + 1 < R.np) {
                 np = p + 1;
                 sel = col < R.pg[np].n ? col : R.pg[np].n - 1;
@@ -5058,7 +5047,7 @@ static int read_run(App *a, int p)
         for (int w = 0; w < 2; w++) {
             int x, y;
             rpage_item_pos(w ? sel : old, &x, &y);
-            display_update(&a->cv, (Rect){ x - 3, y - 3, RG_W + 8, RG_H + 30 }, REFRESH_PARTIAL);
+            display_update(&a->cv, (Rect){ x - 3, y - 3, GRID_W + 8, GRID_H + GRID_CAP + 8 }, REFRESH_PARTIAL);
         }
     }
 out:
@@ -5150,18 +5139,18 @@ static void layout_paper(App *a, SLayout *L)
         int i = p + 1;
         char cap[48];
         surname_display(a->lib.paper[p].author, cap, sizeof cap);
-        sl_small(L, a->lib.paper[p].book, i % SHELF_COLS, 185 + (i / SHELF_COLS) * SM_PITCH, cap, (i / SHELF_COLS) == 0 ? 0 : 185 + (i / SHELF_COLS) * SM_PITCH);
+        sl_small(L, a->lib.paper[p].book, i % GRID_COLS, 185 + (i / GRID_COLS) * GRID_PITCH, cap, (i / GRID_COLS) == 0 ? 0 : 185 + (i / GRID_COLS) * GRID_PITCH);
         SItem *it = &L->it[L->n - 1];
         it->coll = 3;
         it->big.count = p;
     }
     if (a->lib.npaper == 0) {
-        sl_deco(L, 4, 185 + SM_H + SM_CAP + 32, "Da compilare.", "");
-        sl_deco(L, 5, 185 + SM_H + SM_CAP + 32 + 40, "Qui vanno tutti i libri di carta che hai in casa. Aggiungili uno alla volta, con titolo e autore, quando li hai contati.", "");
+        sl_deco(L, 4, 185 + GRID_H + GRID_CAP + 32, "Da compilare.", "");
+        sl_deco(L, 5, 185 + GRID_H + GRID_CAP + 32 + 40, "Qui vanno tutti i libri di carta che hai in casa. Aggiungili uno alla volta, con titolo e autore, quando li hai contati.", "");
     }
-    L->total = 185 + ((a->lib.npaper + 1 + SHELF_COLS - 1) / SHELF_COLS) * SM_PITCH + 16;
+    L->total = 185 + ((a->lib.npaper + 1 + GRID_COLS - 1) / GRID_COLS) * GRID_PITCH + 16;
     if (a->lib.npaper == 0)
-        L->total = 185 + SM_H + SM_CAP + 32 + 40 + 120;
+        L->total = 185 + GRID_H + GRID_CAP + 32 + 40 + 120;
 }
 
 /* Libreria Kindle: every book on the Kindle, small, by the surname of the author. */
@@ -5184,7 +5173,7 @@ static void layout_shelf(App *a, SLayout *L)
     /* "Consigli": one row of up to 4 covers from dati/consigli.tsv, then the rest moves down */
     Advice adv[ADV_MAX];
     int na = advice_load(a, adv), nr = 0, off = 0;
-    for (int i = 0; i < na && nr < SHELF_COLS; i++)
+    for (int i = 0; i < na && nr < GRID_COLS; i++)
         if (adv[i].book && !is_ghost(adv[i].book) && adv[i].book->percent < 100) {
             if (nr == 0)
                 sl_deco(L, 2, 185, "Consigli", "");
@@ -5193,7 +5182,7 @@ static void layout_shelf(App *a, SLayout *L)
             sl_small(L, adv[i].book, nr++, 215, cap, 0);
         }
     if (nr) {
-        off = SM_PITCH + 29;
+        off = GRID_PITCH + 29;
         sl_deco(L, 2, 185 + off - 33, "Tutti i libri", "");
     }
     /* collections first (152:3853 → 153:3260), alphabetical, then the books */
@@ -5207,7 +5196,7 @@ static void layout_shelf(App *a, SLayout *L)
             folder_of(a, &a->lib.e[i], f, sizeof f);
             cnt += strcmp(f, names[c]) == 0;
         }
-        sl_small(L, NULL, c % SHELF_COLS, 185 + off + (c / SHELF_COLS) * SM_PITCH, "", (c / SHELF_COLS) == 0 && !off ? 0 : 185 + off + (c / SHELF_COLS) * SM_PITCH);
+        sl_small(L, NULL, c % GRID_COLS, 185 + off + (c / GRID_COLS) * GRID_PITCH, "", (c / GRID_COLS) == 0 && !off ? 0 : 185 + off + (c / GRID_COLS) * GRID_PITCH);
         SItem *it = &L->it[L->n - 1];
         it->coll = 1;
         snprintf(it->big.name, sizeof it->big.name, "%s", names[c]);
@@ -5218,9 +5207,9 @@ static void layout_shelf(App *a, SLayout *L)
         int i = nc + j;
         char cap[48];
         surname_display(b[j]->author, cap, sizeof cap);
-        sl_small(L, b[j], i % SHELF_COLS, 185 + off + (i / SHELF_COLS) * SM_PITCH, cap, (i / SHELF_COLS) == 0 && !off ? 0 : 185 + off + (i / SHELF_COLS) * SM_PITCH);
+        sl_small(L, b[j], i % GRID_COLS, 185 + off + (i / GRID_COLS) * GRID_PITCH, cap, (i / GRID_COLS) == 0 && !off ? 0 : 185 + off + (i / GRID_COLS) * GRID_PITCH);
     }
-    L->total = 185 + off + ((nb + nc + SHELF_COLS - 1) / SHELF_COLS) * SM_PITCH + 16;
+    L->total = 185 + off + ((nb + nc + GRID_COLS - 1) / GRID_COLS) * GRID_PITCH + 16;
     free(b);
 }
 
@@ -5233,6 +5222,34 @@ static void grid_cover(App *a, const LibEntry *e, int x, int y)
     Rect r = cover_cell_rect(x, y);
     cover_draw(&a->cv, r.x, r.y, r.w, r.h, e->title, e->author, e->publisher, 0);
     canvas_frame(&a->cv, r.x, r.y, r.w, r.h, 1, G_SMOG);
+}
+
+/* Il componente di griglia (un'unica copia, usata da Libreria e Letti): la cella di un libro in (x, y). Copertina
+ * disegnata che riempie la cella, bordino grigio, spunta se è nello storico dei finiti, cornice (nera se
+ * selezionato, tratteggiata se non è sul Kindle), titolo sotto su 2 righe e la riga piccola cap; testi nero puro. */
+static void grid_book_draw(App *a, const LibEntry *e, const char *cap, int x, int y, int focus)
+{
+    Canvas *c = &a->cv;
+    canvas_fill(c, x - 2, y - 2, GRID_W + 4, GRID_H + GRID_CAP + 6, G_CARTA);
+    canvas_noclip(c);
+    grid_cover(a, e, x, y);
+    if (e->finished_hist) { /* finished (storico.tsv): a small tick in the corner */
+        int bx = x + GRID_W - 4 - 22, by = y + 4;
+        canvas_fill(c, bx, by, 22, 22, G_CARTA);
+        canvas_frame(c, bx, by, 22, 22, 2, G_NERO);
+        const float tick[] = { bx + 5.f, by + 11.f, bx + 9.f, by + 15.f, bx + 17.f, by + 7.f };
+        canvas_polyline(c, tick, 3, 2.5f, G_NERO);
+    }
+    if (focus)
+        canvas_frame(c, x, y, GRID_W, GRID_H, 3, G_NERO);
+    else if (is_ghost(e))
+        dashed2(c, x, y, GRID_W, GRID_H, G_NERO);
+    char l1[160], l2[160];
+    int n = text_two_lines(GRID_W + 4, w_title, e->title ? e->title : "", l1, l2, sizeof l1);
+    for (int k = 0; k < n; k++)
+        font_draw_text(c, FACE_SANS, 14, x, ui_baseline(FACE_SANS, 14, y + GRID_H + 6 + k * 17, 17), k ? l2 : l1, G_NERO_PURO, GRID_W + 8);
+    if (cap && cap[0])
+        font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + GRID_H + 6 + n * 17, 15), cap, G_NERO_PURO, GRID_W + 8);
 }
 
 static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
@@ -5252,50 +5269,33 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         draw_cell(a, &it->big, it->x, y, focus);
         return;
     }
-    canvas_fill(c, x - 2, yy - 2, SM_W + 4, SM_H + SM_CAP + 6, G_CARTA);
+    if (!it->coll && it->e) {
+        grid_book_draw(a, it->e, it->cap, x, yy, focus);
+        return;
+    }
+    canvas_fill(c, x - 2, yy - 2, GRID_W + 4, GRID_H + GRID_CAP + 6, G_CARTA);
     canvas_noclip(c);
     if (it->coll == 2) { /* "Aggiungi": dashed frame and a + */
         if (focus)
-            canvas_frame(c, x, yy, SM_W, SM_H, 3, G_NERO);
+            canvas_frame(c, x, yy, GRID_W, GRID_H, 3, G_NERO);
         else
-            dashed2(c, x, yy, SM_W, SM_H, G_NERO);
+            dashed2(c, x, yy, GRID_W, GRID_H, G_NERO);
         int pw = font_text_width(FACE_SANS, 48, "+");
-        font_draw_text(c, FACE_SANS, 48, x + (SM_W - pw) / 2, ui_baseline(FACE_SANS, 48, yy + (SM_H - 60) / 2, 60), "+", TX(G_NERO), 0);
+        font_draw_text(c, FACE_SANS, 48, x + (GRID_W - pw) / 2, ui_baseline(FACE_SANS, 48, yy + (GRID_H - 60) / 2, 60), "+", TX(G_NERO), 0);
     } else if (it->coll == 3) { /* paper book */
         const PaperEntry *p = &a->lib.paper[it->big.count];
-        cover_draw(c, x + 4, yy + 4, SM_W - 8, SM_H - 8, p->title, p->author, p->publisher, 0);
+        cover_draw(c, x + 4, yy + 4, GRID_W - 8, GRID_H - 8, p->title, p->author, p->publisher, 0);
         if (focus)
-            canvas_frame(c, x, yy, SM_W, SM_H, 3, G_NERO);
+            canvas_frame(c, x, yy, GRID_W, GRID_H, 3, G_NERO);
         else
-            dashed2(c, x, yy, SM_W, SM_H, G_NERO);
+            dashed2(c, x, yy, GRID_W, GRID_H, G_NERO);
     } else if (it->coll) {
-        canvas_clip(c, x, yy, SM_W, SM_H);
-        folder_binders_sized(a, x + 4, yy + 4 + 1.5f, SM_W - 8, SM_H - 11);
+        canvas_clip(c, x, yy, GRID_W, GRID_H);
+        folder_binders_sized(a, x + 4, yy + 4 + 1.5f, GRID_W - 8, GRID_H - 11);
         canvas_noclip(c);
-    } else
-        grid_cover(a, it->e, x, yy);
-    if (!it->coll && it->e && it->e->finished_hist) { /* finished (storico.tsv): a small tick in the corner */
-        int bx = x + SM_W - 4 - 22, by = yy + 4;
-        canvas_fill(c, bx, by, 22, 22, G_CARTA);
-        canvas_frame(c, bx, by, 22, 22, 2, G_NERO);
-        const float tick[] = { bx + 5.f, by + 11.f, bx + 9.f, by + 15.f, bx + 17.f, by + 7.f };
-        canvas_polyline(c, tick, 3, 2.5f, G_NERO);
     }
-    if (it->coll == 2 || it->coll == 3) {
-        /* frame already drawn */
-    } else if (focus)
-        canvas_frame(c, x, yy, SM_W, SM_H, 3, G_NERO);
-    else if (!it->coll && is_ghost(it->e))
-        dashed2(c, x, yy, SM_W, SM_H, G_NERO);
-    if (!it->coll && it->e) { /* titolo (max 2 righe) e sotto l'autore, in piccolo */
-        char l1[160], l2[160];
-        int n = text_two_lines(SM_W + 4, w_title, it->e->title ? it->e->title : "", l1, l2, sizeof l1);
-        for (int k = 0; k < n; k++)
-            font_draw_text(c, FACE_SANS, 14, x, ui_baseline(FACE_SANS, 14, yy + SM_H + 6 + k * 17, 17), k ? l2 : l1, TX(G_NERO), SM_W + 8);
-        if (it->cap[0])
-            font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, yy + SM_H + 6 + n * 17, 15), it->cap, TX(G_CENERE), SM_W + 8);
-    } else if (it->cap[0])
-        font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + SM_H + 6, 15), it->cap, TX(G_NERO), SM_W + 8);
+    if (it->cap[0])
+        font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + GRID_H + 6, 15), it->cap, TX(G_NERO), GRID_W + 8);
 }
 
 static void sl_draw_deco(App *a, const Deco *d, int scroll)
@@ -5347,7 +5347,7 @@ static void sl_draw(App *a, SLayout *L, int scroll, int sel, int home)
     for (int i = 0; i < L->nd; i++)
         sl_draw_deco(a, &L->dc[i], scroll);
     for (int i = 0; i < L->n; i++)
-        if (L->it[i].y - scroll < a->H && L->it[i].y + L->it[i].h + SM_CAP - scroll > 40)
+        if (L->it[i].y - scroll < a->H && L->it[i].y + L->it[i].h + GRID_CAP - scroll > 40)
             sl_draw_item(a, &L->it[i], scroll, i == sel);
     canvas_fill(&a->cv, 0, 0, a->W, 48, G_CARTA);
     if (home)
@@ -5381,7 +5381,7 @@ static int sl_vertical(const SLayout *L, int cur, int dir)
 static int sl_scroll_for(App *a, const SLayout *L, int sel, int scroll)
 {
     const SItem *it = &L->it[sel];
-    int cap = SM_CAP, H = a->H;
+    int cap = GRID_CAP, H = a->H;
     int top = it->reveal - 52, bot = (int)it->y + it->h + cap - (H - 10);
     /* Pages, not lines (Simone, 2 Dec): going down the item lands at the top with its heading, so the next
      * rows are already on screen; going up it lands at the bottom, with the rows above it. No scroll while
@@ -5629,7 +5629,7 @@ static int shelf_run(App *a, int home, LibEntry *focus)
             for (int w = 0; w < 2; w++) {
                 const SItem *it = &L.it[w ? sel : old];
                 int by = (int)lrintf(it->y - scroll) - 3;
-                display_update(&a->cv, (Rect){ (int)it->x - 3, by, it->w + 8, it->h + (it->small ? SM_CAP : 30) + 8 },
+                display_update(&a->cv, (Rect){ (int)it->x - 3, by, it->w + 8, it->h + (it->small ? GRID_CAP : 30) + 8 },
                                REFRESH_PARTIAL);
             }
     }

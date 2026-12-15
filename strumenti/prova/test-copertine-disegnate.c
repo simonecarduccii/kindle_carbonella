@@ -27,20 +27,20 @@ int main(void)
         printf("test-copertine-disegnate: font non trovati, saltato\n");
         return 0;
     }
-    /* la copertina riempie tutta la cella della Libreria (168 x 224 = 3:4): nessun margine, né ai lati né sopra */
+    /* la copertina riempie tutta la cella della Libreria (122 x 163 = 3:4): nessun margine, né ai lati né sopra */
     Rect cella = cover_cell_rect(100, 300);
-    CHECK(SM_W == 168 && SM_H == 224, "cella %d x %d", SM_W, SM_H);
-    CHECK(cella.x == 100 && cella.y == 300 && cella.w == SM_W && cella.h == SM_H, "cella: copertina %d,%d %dx%d", cella.x,
+    CHECK(GRID_W == 122 && GRID_H == 163, "cella %d x %d", GRID_W, GRID_H);
+    CHECK(cella.x == 100 && cella.y == 300 && cella.w == GRID_W && cella.h == GRID_H, "cella: copertina %d,%d %dx%d", cella.x,
           cella.y, cella.w, cella.h);
     {
         Canvas k;
-        canvas_init(&k, SM_W, SM_H);
+        canvas_init(&k, GRID_W, GRID_H);
         canvas_clear(&k, 77); /* 77 non è un grigio della scala: se resta, la copertina non lo ha coperto */
-        cover_draw(&k, 0, 0, SM_W, SM_H, "Titolo", "Autore", "Einaudi", 0);
+        cover_draw(&k, 0, 0, GRID_W, GRID_H, "Titolo", "Autore", "Einaudi", 0);
         int vuoti = 0;
-        for (int y = 0; y < SM_H; y++)
-            for (int x = 0; x < SM_W; x++)
-                vuoti += k.px[y * SM_W + x] == 77;
+        for (int y = 0; y < GRID_H; y++)
+            for (int x = 0; x < GRID_W; x++)
+                vuoti += k.px[y * GRID_W + x] == 77;
         CHECK(vuoti == 0, "%d pixel della cella non coperti", vuoti);
     }
     Canvas c;

@@ -65,6 +65,11 @@ build/test-copertine-disegnate: strumenti/prova/test-copertine-disegnate.c src/u
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-copertine-disegnate.c src/ui.c src/copertina.c src/font.c src/canvas.c src/util.c -lm
 
+# Test host della griglia unica (4 colonne, una sola cella per Libreria e Letti) e controllo che app.c abbia un solo componente.
+build/test-griglia: strumenti/prova/test-griglia.c src/copertina.c src/canvas.c src/util.c $(HDR)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-griglia.c src/copertina.c src/canvas.c src/util.c -lm
+
 # Test host dei titoli della Libreria (2 righe) e del confronto 3 / 4 colonne con i font veri.
 build/test-barra: strumenti/prova/test-barra.c src/copertina.c src/font.c src/canvas.c src/util.c $(HDR)
 	@mkdir -p build
@@ -80,13 +85,15 @@ build/test-metadati: strumenti/prova/test-metadati.c src/library.c src/util.c sr
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-metadati.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
 
-test: build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-storico build/test-barra build/test-metadati
+test: build/test-voti build/test-tema build/test-copertine build/test-copertine-disegnate build/test-griglia build/test-storico build/test-barra build/test-metadati
 	./build/test-metadati
 	./build/test-storico
 	./build/test-voti
 	./build/test-tema
 	./build/test-copertine
 	./build/test-copertine-disegnate
+	./build/test-griglia
+	sh strumenti/prova/test-griglia.sh
 	./build/test-barra
 	python3 -m unittest tests.test_copertine_kindle
 	sh strumenti/prova/test-nome.sh

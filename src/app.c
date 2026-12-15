@@ -5105,6 +5105,7 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
 }
 
 /* The two sections of the Libreria (Figma 152:3853, 154:4034, 154:4137): "Sezioni" row under the title. */
+#define SHELF_TITLE_Y 24 /* the title is drawn about 30 px below this */
 #define SHELF_TAB_Y 84 /* the sections sit right under the title, so three rows of the grid fit on the page */
 static void shelf_tabs(SLayout *L)
 {
@@ -5126,7 +5127,7 @@ static void layout_paper(App *a, SLayout *L)
 {
     char cnt[24];
     snprintf(cnt, sizeof cnt, a->lib.npaper == 1 ? "1 libro" : "%d libri", a->lib.npaper);
-    sl_deco(L, 0, 48, "Libreria", cnt);
+    sl_deco(L, 0, SHELF_TITLE_Y, "Libreria", cnt);
     shelf_tabs(L);
     sl_small(L, NULL, 0, GRID_PAGE_Y, "Aggiungi", 0);
     L->it[L->n - 1].coll = 2;
@@ -5175,7 +5176,7 @@ static void layout_shelf(App *a, SLayout *L)
     page_indicator(g_shelf_page + 1, g_shelf_pages, ind, sizeof ind);
     if (ind[0])
         snprintf(cnt + strlen(cnt), sizeof cnt - strlen(cnt), " · %s", ind);
-    sl_deco(L, 0, 48, "Libreria", cnt);
+    sl_deco(L, 0, SHELF_TITLE_Y, "Libreria", cnt);
     shelf_tabs(L);
     char l[24], r[24];
     page_arrows(g_shelf_page + 1, g_shelf_pages, l, r, sizeof l);

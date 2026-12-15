@@ -4078,7 +4078,7 @@ static int edit_metadata(App *a, LibEntry *e)
     kb_done_label = "Fatto";
     if (!ok || !t[0] || !keyboard_edit(a, a->name, "Modifica autore", NULL, "Passo 2 di 2. Nome Cognome.", 0, 0, au, sizeof au))
         return 0;
-    if (metadata_set(a->data, e->path, t, au) != 0) {
+    if (library_metadata_set(&a->lib, a->data, e->path, t, au) != 0) {
         message(a, "Non salvato", "Non riesco a scrivere dati/metadati.tsv sul Kindle.", REFRESH_PARTIAL);
         input_wait(3000, NULL);
         return 0;
@@ -4224,7 +4224,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
             return changed;
         case R_EDIT: return edit_metadata(a, focus) ? 1 : changed;
         case R_RESTORE:
-            if (metadata_set(a->data, focus->path, "", "") != 0) {
+            if (library_metadata_set(&a->lib, a->data, focus->path, "", "") != 0) {
                 message(a, "Non riesco a ripristinare", "Non riesco a scrivere dati/metadati.tsv sul Kindle.", REFRESH_PARTIAL);
                 input_wait(3000, NULL);
                 return changed;
@@ -5624,7 +5624,7 @@ static int shelf_run(App *a, int home, LibEntry *focus)
                 result = r != -1 ? r : GO_LIBRARY;
                 goto out;
             }
-            if (m == 1 && f) { /* a change that rescans the books: the caller reads the library again */
+            if (m == 1 && f) { /* the list is already up to date (library_metadata_set): the grid is drawn again */
                 focus = f;
             }
             if (m == 2) {

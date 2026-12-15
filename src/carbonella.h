@@ -411,6 +411,8 @@ static inline int rating_step(int r2, int dir)
  * before the first write of the day. metadata_apply() runs inside library_scan(). */
 void metadata_apply(Library *lib, const char *data_dir);
 int metadata_set(const char *data_dir, const char *path, const char *title, const char *author);
+/* metadata_set, then the list takes the new title/author at once; on failure nothing changes. */
+int library_metadata_set(Library *lib, const char *data_dir, const char *path, const char *title, const char *author);
 /* "Pagine del cartaceo": saves the paper pages typed by hand in dati/pagine_carta.tsv (0 = remove). */
 int print_pages_set(const char *data_dir, LibEntry *e, int pages);
 void library_save_positions(const Library *lib, const char *data_dir);

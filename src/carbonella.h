@@ -491,6 +491,7 @@ static inline int book_finished(const LibEntry *e) { return e->finished_hist || 
 enum { HM_LEGACY, HM_DESK, HM_LIBRARY, HM_READ }; /* HM_READ: Libri letti */
 enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, R_EDIT, R_RESTORE, R_UNFINISH };
 int home_menu_ids(int mode, int finished, int *ids);
+int submenu_closed(int result);
 int menu_sel_after(int sel, int n, int found);
 int storico_mark_finished(const char *data_dir, const char *title, const char *author, const char *publisher,
                           int pages, long long when); /* 1 written, 0 same or later date already there, -1 error */

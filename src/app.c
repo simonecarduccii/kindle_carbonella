@@ -1832,7 +1832,10 @@ static int settings_run(App *a)
             set_row(a, sel, 1);
             display_update(&a->cv, (Rect){ 32, SET[sel].row_top, a->W - 64, 56 }, REFRESH_PARTIAL);
             continue;
-        } else if (k == K_BACK || k == K_MENU || k == K_HOME) {
+        } else if (k == K_BACK || k == K_MENU) {
+            break;
+        } else if (k == K_HOME) {
+            result = -1; /* Home leaves the menu too, Back and Menu only the settings */
             break;
         } else if (k == K_TIMEOUT || k == K_QUIT) {
             result = 2;
@@ -4285,6 +4288,8 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
             return changed;
         case R_SETTINGS: {
             int r2 = settings_run(a);
+            if (submenu_closed(r2)) /* Menu or Back inside the settings: one level up, the menu stays open */
+                continue;
             return r2 == 2 ? 2 : r2 == 3 ? 3 : r2 == 4 ? 4 : r2 == 1 ? 1 : changed;
         }
         case PANEL_END: return k == K_HOME ? changed : 2;

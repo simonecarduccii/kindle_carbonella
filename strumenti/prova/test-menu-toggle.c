@@ -30,6 +30,17 @@ int main(void)
                 State s = press_menu(press_menu(s0, n, on_book ? sel : -1), n, on_book ? sel : -1);
                 assert(s.screen == s0.screen && s.sel == s0.sel && s.menu_open == 0);
             }
+    /* un livello di sottomenu: Menu dentro Impostazioni chiude solo Impostazioni, il menu sotto resta aperto (livello 1),
+     * il Menu dopo chiude il menu e la schermata e' quella di prima; Home (-1) invece esce da tutto */
+    for (int screen = 0; screen < S_N; screen++) {
+        State s = { screen, 4, 2 };
+        int depth = submenu_closed(0) ? 1 : 0; /* Menu nel sottomenu */
+        assert(depth == 1);
+        s.menu_open = depth;
+        s = press_menu(s, n, -1);
+        assert(s.screen == screen && s.sel == 4 && s.menu_open == 0);
+        assert(!submenu_closed(-1) && !submenu_closed(2) && !submenu_closed(1));
+    }
     assert(menu_sel_after(3, 2, -1) == 1); /* l'elenco e' piu' corto (ordine o filtro cambiati): l'ultimo posto */
     assert(menu_sel_after(3, 0, -1) == 0);
     assert(menu_sel_after(3, 9, 5) == 5); /* il libro si e' spostato (Ordina per): il riquadro lo segue */

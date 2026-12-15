@@ -339,6 +339,12 @@ int menu_sel_after(int sel, int n, int found)
     return sel < n ? sel : n > 0 ? n - 1 : 0;
 }
 
+/* A submenu (Impostazioni) closed with Menu or Back returns 0: the menu under it stays open. */
+int submenu_closed(int result)
+{
+    return result == 0;
+}
+
 int home_menu_ids(int mode, int finished, int *ids)
 {
     static const int ORDER[4][8] = {

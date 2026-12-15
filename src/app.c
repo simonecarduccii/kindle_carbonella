@@ -4907,9 +4907,14 @@ static int read_run(App *a, int p)
         switch (k) {
         case K_LEFT: sel = sel > 0 ? sel - 1 : sel; break;
         case K_RIGHT: sel = sel + 1 < pg->n ? sel + 1 : sel; break;
-        case K_UP: /* up and down always change year, never the page of the same year */
+        case K_UP: /* up and down move between the rows (same column); past the first or last row they change year */
         case K_DOWN: {
-            int q = year_page(yrs, R.np, p, read_year_step(k));
+            int q = grid_row_move(pg->n, GRID_COLS, sel, read_year_step(k));
+            if (q >= 0) {
+                sel = q;
+                break;
+            }
+            q = year_page(yrs, R.np, p, read_year_step(k));
             if (q >= 0) {
                 np = q;
                 sel = 0;

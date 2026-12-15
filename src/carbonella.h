@@ -251,6 +251,9 @@ void page_indicator(int page1, int pages, char *out, size_t n);
 /* Libri letti per annata: su (-1) e giù (+1) cambiano sempre anno, gli altri tasti 0; year_page = la prima pagina dell'anno
  * vicino (dir -1 più recente, +1 più vecchio) tra le pagine con gli anni year[0..np), o -1 se non c'è. */
 int read_year_step(Key k);
+/* Su (dir -1) e giù (+1) nella pagina di n libri a `cols` colonne: la nuova selezione nella stessa colonna (se la colonna
+ * non esiste nell'ultima riga, l'ultimo libro); -1 se si esce dalla prima o dall'ultima riga = cambia anno. */
+int grid_row_move(int n, int cols, int sel, int dir);
 int year_page(const int *year, int np, int p, int dir);
 void read_header(int year, int nbooks, int part, int parts, char *out, size_t n); /* "2024 · 14 libri · 1/2" */
 void page_arrows(int page1, int pages, char *prev, char *next, size_t n);          /* "‹ precedente" / "seguente ›" */

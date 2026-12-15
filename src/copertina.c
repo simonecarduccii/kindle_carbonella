@@ -144,6 +144,15 @@ int read_year_step(Key k)
     return k == K_UP ? -1 : k == K_DOWN ? 1 : 0;
 }
 
+int grid_row_move(int n, int cols, int sel, int dir)
+{
+    int row = sel / cols, last = (n - 1) / cols;
+    if (n <= 0 || (dir < 0 && row == 0) || (dir > 0 && row >= last))
+        return -1;
+    int q = sel + dir * cols;
+    return q < n ? q : n - 1; /* incomplete last row: its last book */
+}
+
 int year_page(const int *year, int np, int p, int dir)
 {
     if (p < 0 || p >= np || !dir)

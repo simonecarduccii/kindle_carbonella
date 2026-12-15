@@ -81,6 +81,13 @@ int main(void)
         CHECK(year_page(y, 6, 0, -1) == -1 && year_page(y, 6, 1, -1) == -1, "su dal primo anno: nessun anno (la scrivania)");
         CHECK(year_page(y, 6, 5, 1) == -1, "giù dall'ultimo anno: nessun anno");
     }
+    /* su e giù muovono la selezione tra le righe (stessa colonna); fuori dalla prima/ultima riga: -1 = cambia anno */
+    CHECK(grid_row_move(12, 4, 5, -1) == 1 && grid_row_move(12, 4, 5, 1) == 9, "righe: %d %d", grid_row_move(12, 4, 5, -1), grid_row_move(12, 4, 5, 1));
+    CHECK(grid_row_move(12, 4, 2, -1) == -1 && grid_row_move(12, 4, 11, 1) == -1, "bordi: su dalla prima riga e giù dall'ultima cambiano anno");
+    CHECK(grid_row_move(12, 4, 7, 1) == 11 && grid_row_move(12, 4, 6, -1) == 2, "colonna mantenuta: %d %d", grid_row_move(12, 4, 7, 1), grid_row_move(12, 4, 6, -1));
+    CHECK(grid_row_move(10, 4, 3, 1) == 7 && grid_row_move(10, 4, 7, 1) == 9, "riga incompleta (10 libri): colonna 3 -> %d, colonna 3 dalla seconda -> ultimo libro %d", grid_row_move(10, 4, 3, 1), grid_row_move(10, 4, 7, 1));
+    CHECK(grid_row_move(6, 4, 1, 1) == 5 && grid_row_move(6, 4, 2, 1) == 5 && grid_row_move(6, 4, 5, 1) == -1, "6 libri: giù dalla colonna 2 -> ultimo (%d), dall'ultima riga -> anno", grid_row_move(6, 4, 2, 1));
+    CHECK(grid_row_move(3, 4, 1, 1) == -1 && grid_row_move(3, 4, 1, -1) == -1 && grid_row_move(1, 4, 0, 1) == -1, "meno di una riga intera: giù passa all'anno");
     /* intestazione "2024 · 14 libri · 1/2": niente "(02)", l'indicatore solo se l'anno ha più pagine */
     char h[64];
     read_header(2024, 14, 1, 2, h, sizeof h);

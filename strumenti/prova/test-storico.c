@@ -151,7 +151,7 @@ int main(void)
     unlink(path);
     rmdir(dir);
     puts("test-storico ok");
-    /* una sola voce dipende dallo stato: finito -> solo "Rimuovi dai libri finiti", non finito -> solo "Salva come finito" */
+    /* una sola voce dipende dallo stato: finito -> solo "Rimuovi dai libri finiti", non finito -> solo "Segna come finito" */
     for (int mode = HM_LEGACY; mode <= HM_READ; mode++)
         for (int fin = 0; fin <= 1; fin++) {
             int ids[12], n = home_menu_ids(mode, fin, ids), unf = 0, mark = 0, put = 0;

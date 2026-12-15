@@ -4066,13 +4066,33 @@ static void mark_finished(App *a, LibEntry *e)
 #define DESK_LIMIT 5 /* books Simone chooses; the sixth place is the "Libreria" binder (2 Dec) */
 enum { HM_LEGACY, HM_DESK, HM_LIBRARY };
 
+/* "Modifica autore e titolo": the keyboard twice (title, then author) starting from the current text. The
+ * correction goes in dati/metadati.tsv, the EPUB is never touched. Returns 1 if saved. */
+static int edit_metadata(App *a, LibEntry *e)
+{
+    char t[256], au[256];
+    snprintf(t, sizeof t, "%s", e->title);
+    snprintf(au, sizeof au, "%s", e->author);
+    kb_done_label = "Avanti";
+    int ok = keyboard_edit(a, a->name, "Modifica titolo", NULL, "Passo 1 di 2. Cancella cancella tutto.", 0, 0, t, sizeof t);
+    kb_done_label = "Fatto";
+    if (!ok || !t[0] || !keyboard_edit(a, a->name, "Modifica autore", NULL, "Passo 2 di 2. Nome Cognome.", 0, 0, au, sizeof au))
+        return 0;
+    if (metadata_set(a->data, e->path, t, au) != 0) {
+        message(a, "Non salvato", "Non riesco a scrivere dati/metadati.tsv sul Kindle.", REFRESH_PARTIAL);
+        input_wait(3000, NULL);
+        return 0;
+    }
+    return 1;
+}
+
 /* 'rated': the book whose rating the Voto row changes (focus, or a book read that is not on the Kindle). */
 static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folder, int mode)
 {
     int in_archive = folder && strcmp(folder, ARCHIVE_NAME) == 0;
     /* ids of the rows, in the order of the Figma panels "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6)
      * and, since 2 Dec, "Libreria" 152:3524 and the Home with "Togli dalla scrivania" */
-    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS };
+    enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R_GOAL, R_SORT, R_SETTINGS, R_EDIT, R_RESTORE };
     /* Brace, passo 1 (Simone, 10 Dec): two sections, fewer rows. "Consigli" is no longer here:
      * it is the top section of the Libreria.
      *   Voto, scrivania, finito, raccolta, archivio (the book with the focus)
@@ -4084,10 +4104,16 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
         { R_RATING, R_UNDESK, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
         { R_RATING, R_PUT, R_FINISHED, R_ADDCOLL, R_ARCHIVE, R_SETTINGS, -1 },
     };
-    int ids[10], n = 0;
-    for (int i = 0; i < 10 && ORDER[mode][i] >= 0; i++)
+    int ids[12], n = 0;
+    for (int i = 0; i < 10 && ORDER[mode][i] >= 0; i++) {
+        if (ORDER[mode][i] == R_ARCHIVE && focus) { /* "Modifica" (and "Ripristina" once edited) before the archive */
+            ids[n++] = R_EDIT;
+            if (focus->edited)
+                ids[n++] = R_RESTORE;
+        }
         ids[n++] = ORDER[mode][i];
-    Row rows[10];
+    }
+    Row rows[12];
     unsigned steppers = 0, sections = 0;
     int is_sort = -1, is_goal = -1, is_rating = -1;
     for (int i = 0; i < n; i++) {
@@ -4102,6 +4128,8 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
         case R_ADDCOLL: rows[i] = (Row){ "Aggiungi alla raccolta", "", ICON_ARROW }; break;
         case R_UNDESK: rows[i] = (Row){ "Togli dalla scrivania", "", ICON_MINUS }; break;
         case R_FINISHED: rows[i] = (Row){ "Salva come finito", "", ICON_ARROW }; break;
+        case R_EDIT: rows[i] = (Row){ "Modifica autore e titolo", "", ICON_ARROW }; break;
+        case R_RESTORE: rows[i] = (Row){ "Ripristina autore e titolo", "", ICON_ARROW }; break;
         case R_ARCHIVE:
             rows[i] = (Row){ in_archive ? "Togli dall’archivio" : "Archivia libro", "", ICON_ARROW };
             break; /* Simone: in the archive "Archivia libro" becomes "Togli dall'archivio" */
@@ -4194,6 +4222,14 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
             message(a, "Scegli prima un libro", "Metti il riquadro su una copertina e riapri il menu.", REFRESH_PARTIAL);
             input_wait(3000, NULL);
             return changed;
+        case R_EDIT: return edit_metadata(a, focus) ? 1 : changed;
+        case R_RESTORE:
+            if (metadata_set(a->data, focus->path, "", "") != 0) {
+                message(a, "Non riesco a ripristinare", "Non riesco a scrivere dati/metadati.tsv sul Kindle.", REFRESH_PARTIAL);
+                input_wait(3000, NULL);
+                return changed;
+            }
+            return 1;
         case R_ARCHIVE:
             if (focus && in_archive)
                 return unarchive_book(a, focus) ? 1 : changed;

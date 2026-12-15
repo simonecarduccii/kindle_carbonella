@@ -55,3 +55,6 @@ Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Brace da KUA
 
 ## Libreria: barra in basso e 3 colonne (Brace, passo 3)
 - [ ] Libreria > Libreria Kindle: 3 colonne di copertine. In basso una barra fissa col libro selezionato: titolo intero su più righe (nessun "..."), autore, stelle del voto e stato (Finito / In lettura / Da leggere). Muovendo la selezione la barra cambia, la griglia non finisce mai sotto di lei. Su una raccolta la barra mostra solo il nome.
+
+## Modifica autore e titolo (Brace, passo 4)
+- [ ] Libreria > Menu su un libro > "Modifica autore e titolo": scrivi il titolo, "Avanti", scrivi l'autore, "Fatto": barra e griglia mostrano i nuovi dati, `dati/metadati.tsv` ha la riga e c'è la copia `.bak` del giorno; "Ripristina autore e titolo" riporta i dati dell'EPUB e lascia la riga vuota nel file.

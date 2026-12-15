@@ -345,6 +345,7 @@ typedef struct {
     int desk;              /* "Scrivania" (books in evidence on the Home): 1..DESK_MAX = its place, 0 = no */
     int rating2;           /* rating in half stars 0..10 (7 = 3.5 stars), 0 = none: dati/voti.tsv, else storico*2 */
     int finished_hist;     /* 1 = the history lists it (exact title key): the tick on the cover */
+    int edited;            /* 1 = title and/or author come from dati/metadati.tsv, not from the EPUB */
 } LibEntry;
 
 /* A book of Simone's reading history (dati/storico.tsv), with or without its EPUB on the Kindle. */
@@ -400,6 +401,12 @@ static inline int rating_step(int r2, int dir)
     r2 += dir > 0 ? 1 : -1;
     return r2 < 0 ? 0 : r2 > 10 ? 10 : r2;
 }
+/* dati/metadati.tsv (percorso, titolo, autore): title and author corrected on the Kindle, they win over the
+ * EPUB's (an empty field keeps the EPUB's). Never edits the EPUB. The file only grows: the last line of a book
+ * wins and a line with both fields empty is "Ripristina". A dated copy (metadati.tsv.AAAAMMGG.bak) is made
+ * before the first write of the day. metadata_apply() runs inside library_scan(). */
+void metadata_apply(Library *lib, const char *data_dir);
+int metadata_set(const char *data_dir, const char *path, const char *title, const char *author);
 /* "Pagine del cartaceo": saves the paper pages typed by hand in dati/pagine_carta.tsv (0 = remove). */
 int print_pages_set(const char *data_dir, LibEntry *e, int pages);
 void library_save_positions(const Library *lib, const char *data_dir);

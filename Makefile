@@ -11,7 +11,7 @@
 #   make avvia      avvia Brace sul Kindle via SSH (come dal menu KUAL)
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
-#   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore), barra della Libreria
+#   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore), barra della Libreria, metadati.tsv
 #   make clean
 #
 # Serve Zig come cross-compilatore (su Mac: brew install zig).
@@ -70,7 +70,13 @@ build/test-storico: strumenti/prova/test-storico.c src/library.c src/util.c src/
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-storico.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
 
-test: build/test-voti build/test-tema build/test-copertine build/test-storico build/test-barra
+# Test host di dati/metadati.tsv (titolo e autore corretti): precedenza, ripristino, scrittura atomica, finiti.
+build/test-metadati: strumenti/prova/test-metadati.c src/library.c src/util.c src/epub.c $(HDR) $(MINIZ)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-metadati.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
+
+test: build/test-voti build/test-tema build/test-copertine build/test-storico build/test-barra build/test-metadati
+	./build/test-metadati
 	./build/test-storico
 	./build/test-voti
 	./build/test-tema

@@ -4,6 +4,9 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 
 ## Non rilasciato
 
+**Modifica di autore e titolo dal Kindle (15 dicembre, non ancora installato)**
+- Dal menu del libro selezionato: "Modifica autore e titolo" (tastiera a schermo, titolo poi autore) e, se già corretto, "Ripristina autore e titolo". La correzione va in `dati/metadati.tsv` (percorso, titolo, autore; vince l'ultima riga e il file batte l'EPUB, che non viene mai toccato). Ripristinare aggiunge una riga vuota: nessuna riga si cancella. Copia datata `metadati.tsv.AAAAMMGG.bak` prima della prima scrittura del giorno, scrittura atomica. Storico e spunta dei finiti usano il titolo corretto.
+
 **Libreria: barra del libro selezionato, 3 colonne (15 dicembre, non ancora installato)**
 - In basso nella Libreria Kindle una barra fissa mostra il libro selezionato: titolo intero (fino a 3 righe, mai tagliato), autore, voto a stelle e stato (Finito / In lettura / Da leggere). La griglia scorre sopra la barra, mai sotto. Le colonne passano da 4 a 3 (copertine più grandi, meno titoli tagliati).
 

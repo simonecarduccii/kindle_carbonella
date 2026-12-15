@@ -2,6 +2,7 @@
 #include "carbonella.h"
 
 #include <stdio.h>
+#include <time.h>
 #include <string.h>
 
 static int fails;
@@ -80,6 +81,39 @@ int main(void)
         CHECK(year_page(y, 6, 3, 1) == 5 && year_page(y, 6, 4, 1) == 5, "giù da 2022: %d %d", year_page(y, 6, 3, 1), year_page(y, 6, 4, 1));
         CHECK(year_page(y, 6, 0, -1) == -1 && year_page(y, 6, 1, -1) == -1, "su dal primo anno: nessun anno (la scrivania)");
         CHECK(year_page(y, 6, 5, 1) == -1, "giù dall'ultimo anno: nessun anno");
+    }
+    /* Libri letti: sotto la copertina l'autore e la data di fine gg/mm/aaaa (solo se si conosce il giorno), mai pagine né percentuale */
+    {
+        struct tm tm = { .tm_year = 2024 - 1900, .tm_mon = 2, .tm_mday = 12, .tm_hour = 12, .tm_isdst = -1 };
+        long long t = (long long)mktime(&tm);
+        char d[32];
+        read_date_str(t, 3, d, sizeof d);
+        CHECK(!strcmp(d, "12/03/2024"), "data: '%s'", d);
+        read_date_str(t, 2, d, sizeof d);
+        CHECK(!d[0], "solo il mese: niente data inventata ('%s')", d);
+        read_date_str(t, 1, d, sizeof d);
+        CHECK(!d[0], "solo l'anno: niente data ('%s')", d);
+        read_date_str(0, 3, d, sizeof d);
+        CHECK(!d[0], "data assente: riga vuota ('%s')", d);
+        read_date_str(1, 3, d, sizeof d);
+        CHECK(!d[0], "letto, data ignota (1): riga vuota ('%s')", d);
+        char a1[64], a2[64];
+        grid_caption_read("Italo Calvino", t, 3, a1, a2, sizeof a1);
+        CHECK(!strcmp(a1, "Italo Calvino") && !strcmp(a2, "12/03/2024"), "letti: '%s' | '%s'", a1, a2);
+        grid_caption_read("Italo Calvino", 0, 0, a1, a2, sizeof a1);
+        CHECK(!strcmp(a1, "Italo Calvino") && !a2[0], "letti senza data: '%s' | '%s'", a1, a2);
+        CHECK(GRID_SUB_PAGES != GRID_SUB_PERCENT && GRID_SUB_PERCENT != GRID_SUB_DATE && GRID_SUB_PAGES != GRID_SUB_DATE, "tre tipi di seconda riga");
+    }
+    /* tile con conteggio ("Libreria" a sinistra, il numero a destra): il numero tocca il bordo interno destro, il nome il sinistro,
+     * il nome non entra mai nello spazio del numero */
+    {
+        int cx, nm;
+        tile_caption_pos(168, 60, 20, &cx, &nm);
+        CHECK(cx == 168 - 20 && nm == cx - TILE_CAP_GAP, "tile: numero a %d, nome fino a %d", cx, nm);
+        tile_caption_pos(168, 140, 30, &cx, &nm);
+        CHECK(cx == 138 && nm == 138 - TILE_CAP_GAP && nm < 140, "nome lungo: tagliato a %d", nm);
+        tile_caption_pos(122, 50, 0, &cx, &nm);
+        CHECK(cx == 122 && nm == 122, "senza numero: il nome ha tutta la larghezza (%d)", nm);
     }
     /* su e giù muovono la selezione tra le righe (stessa colonna); fuori dalla prima/ultima riga: -1 = cambia anno */
     CHECK(grid_row_move(12, 4, 5, -1) == 1 && grid_row_move(12, 4, 5, 1) == 9, "righe: %d %d", grid_row_move(12, 4, 5, -1), grid_row_move(12, 4, 5, 1));

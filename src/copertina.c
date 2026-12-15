@@ -5,6 +5,7 @@
  * Il file si legge a ogni disegno e si libera subito: nessuna cache, un solo buffer alla volta.
  * File mancante, troncato o più lungo del previsto: si torna 0 e chi chiama disegna la copertina disegnata. */
 #include "carbonella.h"
+#include <time.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -142,6 +143,32 @@ void page_indicator(int page1, int pages, char *out, size_t n)
 int read_year_step(Key k)
 {
     return k == K_UP ? -1 : k == K_DOWN ? 1 : 0;
+}
+
+void read_date_str(long long t, int prec, char *out, size_t n)
+{
+    out[0] = 0;
+    if (prec < 3 || t <= 1)
+        return;
+    time_t tt = (time_t)t;
+    struct tm tm;
+    localtime_r(&tt, &tm);
+    snprintf(out, n, "%02d/%02d/%04d", tm.tm_mday, tm.tm_mon + 1, tm.tm_year + 1900);
+}
+
+void grid_caption_read(const char *author, long long t, int prec, char *l1, char *l2, size_t n)
+{
+    l1[0] = 0;
+    if (author && *author)
+        snprintf(l1, n, "%s", author);
+    read_date_str(t, prec, l2, n);
+}
+
+void tile_caption_pos(int w, int namew, int countw, int *count_x, int *name_max)
+{
+    (void)namew; /* the name is cut to the room left, never pushed under the number */
+    *count_x = w - countw;
+    *name_max = countw > 0 ? *count_x - TILE_CAP_GAP : w;
 }
 
 int grid_row_move(int n, int cols, int sel, int dir)

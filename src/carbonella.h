@@ -242,6 +242,16 @@ int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, c
 /* Sotto la copertina: l1 = autore, l2 = "N pagine" se le pagine si conoscono, l3 = "N%" letto (1..100, da posizioni.tsv;
  * -1 = manca, 0 = niente: vuoto, mai "0%"). Mai il titolo, mai dati inventati. */
 void grid_caption(const char *author, int pages, int percent, char *l1, char *l2, char *l3, size_t n);
+/* La seconda riga sotto la copertina: pagine (Libreria), pagine e % letta (Scrivania), data di fine (Libri letti). */
+enum { GRID_SUB_PAGES, GRID_SUB_PERCENT, GRID_SUB_DATE };
+/* "gg/mm/aaaa" se si conosce il giorno (prec 3) e la data è vera (> 1: 1 = letto, data ignota); altrimenti vuoto. */
+void read_date_str(long long t, int prec, char *out, size_t n);
+/* Libri letti: l1 = autore, l2 = data di fine (vuota se manca); mai pagine né percentuale. */
+void grid_caption_read(const char *author, long long t, int prec, char *l1, char *l2, size_t n);
+/* Tile con un conteggio: il numero allineato al bordo interno destro (a *count_x), il nome a sinistra con al massimo
+ * *name_max px (almeno TILE_CAP_GAP px di spazio tra i due; senza numero, tutta la larghezza). */
+#define TILE_CAP_GAP 8
+void tile_caption_pos(int w, int namew, int countw, int *count_x, int *name_max);
 /* Pagine di una lista (Libri letti): quante, il passo del tasto di pagina (+1 avanti, -1 indietro, 0 altri tasti),
  * la pagina dopo il passo (senza uscire dai limiti), e l'indicatore "1/3" (vuoto se la pagina è una sola). */
 int page_count(int n, int per_page);

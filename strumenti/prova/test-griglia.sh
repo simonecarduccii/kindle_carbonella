@@ -22,9 +22,9 @@ echo "$body" | grep 'font_draw_text' | grep -q 'G_NERO_PURO\|G_CENERE\|G_NERO\b'
 home=$(awk '/^static void layout_home\(/{n=1} n&&/^}/{exit} n' $f)
 echo "$home" | grep -q 'sl_small_n(' || { echo "FALLITO: layout_home non usa la cella della griglia (sl_small)"; fail=1; }
 echo "$home" | grep -q 'G_CW\|G_CH\|G_FRAME_H' && { echo "FALLITO: layout_home usa ancora la cella grande"; fail=1; }
-grep -q 'grid_book_draw(a, it->e, x, yy, g_desk ? DESK_COLS : GRID_COLS, focus, g_desk)' $f || { echo "FALLITO: la percentuale non passa dal componente con g_desk"; fail=1; }
+grep -q 'grid_book_draw(a, it->e, x, yy, g_desk ? DESK_COLS : GRID_COLS, focus, g_desk ? GRID_SUB_PERCENT : GRID_SUB_PAGES)' $f || { echo "FALLITO: la percentuale non passa dal componente con g_desk"; fail=1; }
 # un solo componente con le colonne come parametro: la Scrivania ne passa DESK_COLS, Libreria e Letti GRID_COLS
-grep -q '^static void grid_book_draw(App \*a, const LibEntry \*e, int x, int y, int cols, int focus, int show_percent)$' $f || { echo "FALLITO: grid_book_draw senza il parametro cols"; fail=1; }
+grep -q '^static void grid_book_draw(App \*a, const LibEntry \*e, int x, int y, int cols, int focus, int sub)$' $f || { echo "FALLITO: grid_book_draw senza il parametro cols"; fail=1; }
 echo "$home" | grep -q 'DESK_COLS' || { echo "FALLITO: layout_home non usa DESK_COLS"; fail=1; }
 echo "$home" | grep -q 'GRID_COLS' && { echo "FALLITO: layout_home usa ancora GRID_COLS"; fail=1; }
 # Libri letti: su e giù cambiano anno (year_page), mai riga o pagina dello stesso anno; i tasti di pagina restano nell'anno
@@ -33,5 +33,11 @@ echo "$run" | grep -q 'year_page(' || { echo "FALLITO: read_run non cambia anno 
 echo "$run" | grep -q 'grid_row_move(' || { echo "FALLITO: su e giù non muovono la selezione tra le righe (grid_row_move)"; fail=1; }
 echo "$run" | grep -q 'page_move(pg->part - 1, pg->parts' || { echo "FALLITO: i tasti di pagina non restano nell'anno"; fail=1; }
 grep -q 'rpage_title' $f && { echo "FALLITO: resta il vecchio titolo con (N)"; fail=1; }
+# Letti: la seconda riga è la data; il tile Libreria riempie la cella intera, ha il riquadro di selezione e il conteggio a destra
+grep -q 'GRID_COLS, focus, GRID_SUB_DATE)' $f || { echo "FALLITO: Libri letti non usa GRID_SUB_DATE"; fail=1; }
+sd=$(awk '/^static void sl_draw_item\(/{n=1} n&&/^}/{exit} n' $f)
+echo "$sd" | grep -q 'folder_binders_sized(a, x, yy, gw, gh)' || { echo "FALLITO: il tile Libreria non riempie la cella (come le copertine)"; fail=1; }
+echo "$sd" | grep -q 'tile_caption_pos(' || { echo "FALLITO: il tile con conteggio non usa tile_caption_pos"; fail=1; }
+echo "$sd" | awk '/it->coll == 2/{a=1} /it->coll == 3/{a=0} /else if \(it->coll\)/{b=1} b' | grep -q 'focus' || { echo "FALLITO: il tile Libreria selezionato non ha il riquadro"; fail=1; }
 [ $fail = 0 ] && echo "test-griglia.sh: ok"
 exit $fail

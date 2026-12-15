@@ -4764,13 +4764,13 @@ static void rpage_item_pos(int i, int *x, int *y)
     *y = r.y;
 }
 
-static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int cols, int focus, int show_percent);
+static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int cols, int focus, int sub);
 
 static void rpage_draw_item(App *a, const RList *R, const RPage *pg, int i, int focus)
 {
     int x, y;
     rpage_item_pos(i, &x, &y);
-    grid_book_draw(a, R->b[pg->start + i], x, y, GRID_COLS, focus, 0);
+    grid_book_draw(a, R->b[pg->start + i], x, y, GRID_COLS, focus, GRID_SUB_DATE);
 }
 
 static void rpage_draw(App *a, const RList *R, int p, int sel)
@@ -5063,15 +5063,13 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
     /* the same cell of the Libreria (3 columns): the "Libreria" binder first, then the books chosen */
     for (int k = 0; k < nd + 1; k++) {
         float y = G_Y0 + (k / DESK_COLS) * (GRID_CELL_H(DESK_COLS) + GRID_CAP + GRID_ROW_GAP);
-        char cnt[32];
-        snprintf(cnt, sizeof cnt, "Libreria · %d", shelf);
         sl_small_n(L, DESK_COLS, k ? d[k - 1] : NULL, k % DESK_COLS, y, "", 0);
         SItem *i = &L->it[L->n - 1];
         if (k == 0) {
             i->coll = 1;
             i->binder = 1;
             snprintf(i->big.name, sizeof i->big.name, "Libreria");
-            snprintf(i->cap, sizeof i->cap, "%s", cnt);
+            i->big.count = shelf;
         }
     }
     int rows = (nd + 1 + DESK_COLS - 1) / DESK_COLS;
@@ -5170,7 +5168,7 @@ static void layout_shelf(App *a, SLayout *L)
         SItem *it = &L->it[L->n - 1];
         it->coll = 1;
         snprintf(it->big.name, sizeof it->big.name, "%s", names[c]);
-        snprintf(it->cap, sizeof it->cap, "%.30s · %d", names[c], cnt);
+        it->big.count = cnt;
     }
     free(names);
     for (int j = 0; j < nb; j++) {
@@ -5195,7 +5193,7 @@ static void grid_cover(App *a, const LibEntry *e, int x, int y, int cols)
 /* Il componente di griglia (un'unica copia, usata da Libreria e Letti): la cella di un libro in (x, y). Copertina
  * disegnata che riempie la cella, bordino grigio, spunta se è nello storico dei finiti, cornice (nera se
  * selezionato, tratteggiata se non è sul Kindle), sotto l'autore (nero puro) e le pagine (se note, grigio scuro). */
-static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int cols, int focus, int show_percent)
+static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int cols, int focus, int sub)
 {
     Canvas *c = &a->cv;
     int gw = GRID_CELL_W(cols), gh = GRID_CELL_H(cols);
@@ -5213,8 +5211,11 @@ static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int cols, in
         canvas_frame(c, x, y, gw, gh, 3, G_NERO);
     else if (is_ghost(e))
         dashed2(c, x, y, gw, gh, G_NERO);
-    char l1[160], l2[160], l3[16]; /* under the cover the author and, if known, "N pagine" (and the % read on the desk) */
-    grid_caption(e->author, e->book_pages, show_percent ? e->percent : 0, l1, l2, l3, sizeof l1);
+    char l1[160], l2[160], l3[16] = ""; /* under the cover: author; then pages (+ % read on the desk) or, in Libri letti, the finish date */
+    if (sub == GRID_SUB_DATE)
+        grid_caption_read(e->author, e->last_read, finished_prec(a, e), l1, l2, sizeof l1);
+    else
+        grid_caption(e->author, e->book_pages, sub == GRID_SUB_PERCENT ? e->percent : 0, l1, l2, l3, sizeof l1);
     if (l1[0])
         font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + gh + 6, 15), l1, GRID_INK_AUTHOR, gw + 8);
     if (l2[0])
@@ -5241,7 +5242,7 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         return;
     }
     if (!it->coll && it->e) {
-        grid_book_draw(a, it->e, x, yy, g_desk ? DESK_COLS : GRID_COLS, focus, g_desk);
+        grid_book_draw(a, it->e, x, yy, g_desk ? DESK_COLS : GRID_COLS, focus, g_desk ? GRID_SUB_PERCENT : GRID_SUB_PAGES);
         return;
     }
     canvas_fill(c, x - 2, yy - 2, gw + 4, gh + GRID_CAP + 6, G_CARTA);
@@ -5260,12 +5261,23 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
             canvas_frame(c, x, yy, gw, gh, 3, G_NERO);
         else
             dashed2(c, x, yy, gw, gh, G_NERO);
-    } else if (it->coll) {
+    } else if (it->coll) { /* the binder fills the whole cell, like a cover, with the same selection frame as every tile */
         canvas_clip(c, x, yy, gw, gh);
-        folder_binders_sized(a, x + 4, yy + 4 + 1.5f, gw - 8, gh - 11);
+        folder_binders_sized(a, x, yy, gw, gh);
         canvas_noclip(c);
+        canvas_frame(c, x, yy, gw, gh, 1, G_SMOG);
+        if (focus)
+            canvas_frame(c, x, yy, gw, gh, 3, G_NERO);
     }
-    if (it->cap[0])
+    if (it->coll == 1 && it->big.name[0]) { /* name on the left, the count on the right, as far apart as the tile allows */
+        char num[16];
+        snprintf(num, sizeof num, "%d", it->big.count);
+        int cw = font_text_width(FACE_MONO, 12, num), cx, nm;
+        tile_caption_pos(gw, 0, cw, &cx, &nm);
+        int by = ui_baseline(FACE_MONO, 12, yy + gh + 6, 15);
+        font_draw_text(c, FACE_MONO, 12, x, by, it->big.name, TX(G_NERO), nm);
+        font_draw_text(c, FACE_MONO, 12, x + cx, by, num, TX(G_NERO), 0);
+    } else if (it->cap[0])
         font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + gh + 6, 15), it->cap, TX(G_NERO), gw + 8);
 }
 

@@ -288,6 +288,50 @@ static void print_pages_load(Library *lib, const char *path)
     log_msg("library: %s gives paper pages for %d books", path, found);
 }
 
+/* Exact title key for the history: lowercase letters and digits, no accents, and no subtitle
+ * (what follows ':', ' - ' or '('). "Il nome della rosa: romanzo" = "il nome della rosa". */
+void title_key(const char *s, char *out, size_t n)
+{
+    char t[512];
+    snprintf(t, sizeof t, "%s", s ? s : "");
+    char *cut = t + strcspn(t, ":(");
+    char *dash = strstr(t, " - ");
+    if (dash && dash < cut)
+        cut = dash;
+    char full = *cut;
+    *cut = 0;
+    match_key(t, out, n);
+    if (!out[0] && full) { /* the whole title is a "subtitle": keep it rather than match everything */
+        *cut = full;
+        match_key(t, out, n);
+    }
+}
+
+/* Marks the books of the library the history says are finished (same title key, nothing approximate).
+ * Returns how many history lines have no book in the library. */
+int library_mark_finished(Library *lib)
+{
+    char (*hk)[256] = xcalloc(lib->nhist + 1, sizeof *hk);
+    char *seen = xcalloc(lib->nhist + 1, 1);
+    for (int j = 0; j < lib->nhist; j++)
+        title_key(lib->hist[j].title, hk[j], sizeof hk[j]);
+    for (int i = 0; i < lib->n; i++) {
+        char k[256];
+        title_key(lib->e[i].title, k, sizeof k);
+        lib->e[i].finished_hist = 0;
+        for (int j = 0; k[0] && j < lib->nhist; j++)
+            if (!strcmp(k, hk[j])) {
+                lib->e[i].finished_hist = seen[j] = 1;
+            }
+    }
+    int missing = 0;
+    for (int j = 0; j < lib->nhist; j++)
+        missing += !seen[j];
+    free(hk);
+    free(seen);
+    return missing;
+}
+
 /* The book of the library with this title and author (matched as pagine_carta.tsv does), or NULL. */
 LibEntry *library_find_title(Library *lib, const char *title, const char *author)
 {
@@ -821,7 +865,9 @@ static void history_load(Library *lib, const char *data_dir)
     }
     free(data);
     qsort(lib->hist, lib->nhist, sizeof(HistEntry), cmp_hist);
-    log_msg("library: reading history %d books, %d with their EPUB", lib->nhist, linked);
+    int missing = library_mark_finished(lib);
+    log_msg("library: reading history %d books, %d with their EPUB, %d finished not matched", lib->nhist, linked,
+            missing);
 }
 
 void library_scan(Library *lib, const char *books_dir, const char *data_dir, const char *base_dir)

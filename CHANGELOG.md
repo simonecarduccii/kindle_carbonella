@@ -4,6 +4,12 @@ Le versioni seguono lo schema `MAGGIORE.MINORE.CORREZIONE`. Dalla 1.0.0 le versi
 
 ## Non rilasciato
 
+**Consigli nella Libreria, spunta sui libri finiti (15 dicembre, non ancora installato)**
+- "Consigli" non è più nel menu: è la prima sezione della Libreria Kindle (fino a 4 copertine da `dati/consigli.tsv`, solo libri già sul Kindle e non letti). I libri dello storico hanno una spunta nell'angolo della copertina (titolo uguale dopo aver tolto maiuscole, punteggiatura, accenti e sottotitolo).
+
+**Consigli nella Libreria, spunta sui libri finiti (15 dicembre, non ancora installato)**
+- "Consigli" non è più nel menu: è la prima sezione della Libreria Kindle (fino a 4 copertine da `dati/consigli.tsv`, solo libri già sul Kindle e non letti). I libri dello storico hanno una spunta nell'angolo della copertina (titolo uguale dopo aver tolto maiuscole, punteggiatura, accenti e sottotitolo).
+
 **Copertine originali (15 dicembre, non ancora installato)**
 - Brace legge le copertine originali pre-generate da `/mnt/us/carbonella/copertine/`: `<id>.g4` (240x320, grande) e
   `<id>.m4` (68x94, miniatura), 16 grigi, 4 bit per pixel. Vale per standby, Libro, Home, Letti e Libreria; se il

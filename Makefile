@@ -11,7 +11,7 @@
 #   make avvia      avvia Brace sul Kindle via SSH (come dal menu KUAL)
 #   make log        mostra il registro dell'ultima esecuzione sul Kindle
 #   make diagnosi   raccoglie in build/diagnosi.txt tutto quello che serve se non parte
-#   make test       test host: voto, tema E-ink, nome Brace, copertine originali (C e generatore)
+#   make test       test host: voto, abbinamento storico (spunta), tema E-ink, nome Brace, copertine originali (C e generatore)
 #   make clean
 #
 # Serve Zig come cross-compilatore (su Mac: brew install zig).
@@ -60,7 +60,13 @@ build/test-copertine: strumenti/prova/test-copertine.c src/copertina.c src/canva
 	@mkdir -p build
 	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-copertine.c src/copertina.c src/canvas.c src/util.c -lm
 
-test: build/test-voti build/test-tema build/test-copertine
+# Test host dell'abbinamento titoli dello storico (spunta "finito"), con titoli finti.
+build/test-storico: strumenti/prova/test-storico.c src/library.c src/util.c src/epub.c $(HDR) $(MINIZ)
+	@mkdir -p build
+	$(CC_HOST) -std=gnu11 $(DEFS) $(WARN) -Isrc -o $@ strumenti/prova/test-storico.c src/library.c src/util.c src/epub.c $(MINIZ) -lm
+
+test: build/test-voti build/test-tema build/test-copertine build/test-storico
+	./build/test-storico
 	./build/test-voti
 	./build/test-tema
 	./build/test-copertine

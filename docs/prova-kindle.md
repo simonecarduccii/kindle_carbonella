@@ -40,3 +40,11 @@ Prima: `make installa` (o `sh strumenti/installa-usb.sh`), poi apri Brace da KUA
 - [ ] Sul Mac: `python3 strumenti/copertine_kindle.py`, poi copia la cartella `~/carbonella-prove/copertine-kindle` in `/mnt/us/carbonella/copertine/` (file `.g4` e `.m4`, `.g4` = 38400 byte, `.m4` = 3196).
 - [ ] Home e Letti: i libri con il file mostrano la copertina originale in grigi; gli altri restano con la copertina disegnata. Standby e scheda del libro: copertina originale a tutto schermo/grande.
 - [ ] Togli un `.g4` o accorcialo di un byte: quel libro torna alla copertina disegnata, senza errori né riavvii.
+
+## Consigli e spunta (Brace, passo 1)
+- [ ] Menu del libro: non c'è più "Consigli". Libreria > Libreria Kindle: in alto la sezione "Consigli" con le copertine di `dati/consigli.tsv` (solo libri già sul Kindle e non letti); centro apre il libro. Senza il file la sezione non compare.
+- [ ] I libri dello storico hanno una piccola spunta nell'angolo in alto a destra della copertina; gli altri no.
+
+## Consigli e spunta (Brace, passo 1)
+- [ ] Menu del libro: non c'è più "Consigli". Libreria > Libreria Kindle: in alto la sezione "Consigli" con le copertine di `dati/consigli.tsv` (solo libri già sul Kindle e non letti); centro apre il libro. Senza il file la sezione non compare.
+- [ ] I libri dello storico hanno una piccola spunta nell'angolo in alto a destra della copertina; gli altri no.

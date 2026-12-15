@@ -340,6 +340,7 @@ typedef struct {
     char *print_edition;   /* "Einaudi 2011, ISBN …" from pagine_carta.tsv, "" if unknown */
     int desk;              /* "Scrivania" (books in evidence on the Home): 1..DESK_MAX = its place, 0 = no */
     int rating2;           /* rating in half stars 0..10 (7 = 3.5 stars), 0 = none: dati/voti.tsv, else storico*2 */
+    int finished_hist;     /* 1 = the history lists it (exact title key): the tick on the cover */
 } LibEntry;
 
 /* A book of Simone's reading history (dati/storico.tsv), with or without its EPUB on the Kindle. */
@@ -399,6 +400,8 @@ static inline int rating_step(int r2, int dir)
 int print_pages_set(const char *data_dir, LibEntry *e, int pages);
 void library_save_positions(const Library *lib, const char *data_dir);
 LibEntry *library_find(Library *lib, const char *path);
+void title_key(const char *s, char *out, size_t n);
+int library_mark_finished(Library *lib);
 LibEntry *library_find_title(Library *lib, const char *title, const char *author);
 void reading_log(const char *data_dir, const char *path, long long start, long long end, int pages);
 

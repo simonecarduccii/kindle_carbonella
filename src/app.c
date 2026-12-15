@@ -4539,8 +4539,8 @@ typedef struct {
 
 #define SM_W 122
 #define SM_H 163
-#define SM_CAP 21
-#define SM_PITCH 204
+#define SM_CAP 58 /* sotto la copertina: titolo (2 righe) e autore */
+#define SM_PITCH 231
 static int moves_pages; /* page changes of the scrolling screens, for the cleaning flash */
 static int grid_view(App *a, const char *folder, int read_view, LibEntry *focus);
 static int g_sect; /* Libreria: 0 Libreria Kindle, 1 Libri cartacei */
@@ -5188,6 +5188,23 @@ static void layout_shelf(App *a, SLayout *L)
     free(b);
 }
 
+static int w_title(const char *t) { return font_text_width(FACE_SANS, 14, t); }
+
+/* Libreria: copertina intera (mai ritagliata), scalata in proporzione nel riquadro fisso (x, y, w, h), in basso a
+ * sinistra; bordino grigio attorno al riquadro perché le copertine chiare non si confondano con la carta. */
+static void grid_cover(App *a, const LibEntry *e, int x, int y, int w, int h)
+{
+    char dir[560];
+    int cw, ch;
+    snprintf(dir, sizeof dir, "%s/copertine", a->base);
+    cover_fit(w, h, COVER_G4_W, COVER_G4_H, &cw, &ch);
+    if (!cover_file_draw(&a->cv, dir, e->path, x, y + h - ch, cw, ch)) {
+        cover_fit(w, h, 160, 232, &cw, &ch); /* la copertina disegnata è 160 x 232 */
+        cover_draw(&a->cv, x, y + h - ch, cw, ch, e->title, e->author, e->publisher, 0);
+    }
+    canvas_frame(&a->cv, x, y, w, h, 1, G_SMOG);
+}
+
 static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
 {
     Canvas *c = &a->cv;
@@ -5226,7 +5243,7 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         folder_binders_sized(a, x + 4, yy + 4 + 1.5f, 114, 152);
         canvas_noclip(c);
     } else
-        book_cover(a, it->e, x + 4, yy + 4, 114, 155);
+        grid_cover(a, it->e, x + 4, yy + 4, 114, 155);
     if (!it->coll && it->e && it->e->finished_hist) { /* finished (storico.tsv): a small tick in the corner */
         int bx = x + SM_W - 4 - 22, by = yy + 4;
         canvas_fill(c, bx, by, 22, 22, G_CARTA);
@@ -5240,7 +5257,14 @@ static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)
         canvas_frame(c, x, yy, SM_W, SM_H, 3, G_NERO);
     else if (!it->coll && is_ghost(it->e))
         dashed2(c, x, yy, SM_W, SM_H, G_NERO);
-    if (it->cap[0])
+    if (!it->coll && it->e) { /* titolo (max 2 righe) e sotto l'autore, in piccolo */
+        char l1[160], l2[160];
+        int n = text_two_lines(SM_W + 4, w_title, it->e->title ? it->e->title : "", l1, l2, sizeof l1);
+        for (int k = 0; k < n; k++)
+            font_draw_text(c, FACE_SANS, 14, x, ui_baseline(FACE_SANS, 14, yy + SM_H + 6 + k * 17, 17), k ? l2 : l1, G_NERO, SM_W + 8);
+        if (it->cap[0])
+            font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, yy + SM_H + 6 + n * 17, 15), it->cap, G_CENERE, SM_W + 8);
+    } else if (it->cap[0])
         font_draw_text(c, FACE_MONO, 12, x, ui_baseline(FACE_MONO, 12, yy + SM_H + 6, 15), it->cap, G_NERO, SM_W + 8);
 }
 

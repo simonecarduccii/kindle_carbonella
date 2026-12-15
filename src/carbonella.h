@@ -210,6 +210,8 @@ void cover_draw(Canvas *c, float x, float y, float w, float h, const char *title
 #define COVER_M4_W 68
 #define COVER_M4_H 94
 void cover_id(const char *path, char *out, size_t n);
+void cover_fit(int bw, int bh, int sw, int sh, int *w, int *h); /* scala per intero nel riquadro, mai ritagliata */
+int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, char *l2, size_t n); /* titolo su 2 righe, "..." */
 int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, float y, float w, float h);
 
 /* ------------------------------------------------------------------ book */

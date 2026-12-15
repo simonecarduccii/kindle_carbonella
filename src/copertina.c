@@ -80,3 +80,71 @@ int cover_file_draw(Canvas *c, const char *dir, const char *book_path, float x, 
     free(buf);
     return 1;
 }
+
+/* Scala (sw x sh) per intero dentro (bw x bh), in proporzione, mai ritagliata: esce (*w, *h). */
+void cover_fit(int bw, int bh, int sw, int sh, int *w, int *h)
+{
+    if ((long)bw * sh <= (long)bh * sw) {
+        *w = bw;
+        *h = (int)(((long)bw * sh + sw / 2) / sw);
+    } else {
+        *h = bh;
+        *w = (int)(((long)bh * sw + sh / 2) / sh);
+    }
+}
+
+/* Titolo su al massimo 2 righe larghe maxw (wd = larghezza in px di una stringa): a capo tra le parole,
+ * la seconda tagliata con "..." se non basta. Ritorna le righe usate (0 se vuoto). */
+int text_two_lines(int maxw, int (*wd)(const char *), const char *s, char *l1, char *l2, size_t n)
+{
+    l1[0] = l2[0] = 0;
+    while (*s == ' ')
+        s++;
+    if (!*s)
+        return 0;
+    size_t len = strlen(s), cut = 0;
+    char t[256];
+    if (len >= sizeof t)
+        len = sizeof t - 1;
+    memcpy(t, s, len);
+    t[len] = 0;
+    for (size_t i = 0; i <= len; i++) { /* l'ultimo spazio (o la fine) che sta ancora nella riga */
+        if (t[i] != ' ' && t[i]) continue;
+        char sv = t[i];
+        t[i] = 0;
+        int fits = wd(t) <= maxw;
+        t[i] = sv;
+        if (!fits)
+            break;
+        cut = i;
+    }
+    if (cut == 0) { /* una sola parola più larga della riga: spezza a caratteri */
+        cut = 1;
+        for (size_t i = 1; i <= len; i++) {
+            if ((t[i] & 0xC0) == 0x80) continue;
+            char sv = t[i];
+            t[i] = 0;
+            int fits = wd(t) <= maxw;
+            t[i] = sv;
+            if (!fits) break;
+            cut = i;
+        }
+    }
+    snprintf(l1, n, "%.*s", (int)cut, t);
+    const char *r = t + cut;
+    while (*r == ' ')
+        r++;
+    if (!*r)
+        return 1;
+    snprintf(l2, n, "%s", r);
+    if (wd(l2) > maxw) { /* taglia (a confini UTF-8) finché con "..." sta nella riga */
+        size_t e = strlen(l2);
+        while (e > 0) {
+            e--;
+            while (e > 0 && (l2[e] & 0xC0) == 0x80) e--;
+            snprintf(l2 + e, n - e, "...");
+            if (wd(l2) <= maxw) break;
+        }
+    }
+    return 2;
+}

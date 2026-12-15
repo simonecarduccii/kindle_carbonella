@@ -367,17 +367,19 @@ int home_menu_ids(int mode, int finished, int *ids)
 
 int shelf_menu_ids(int paper, int *ids)
 {
-    ids[0] = SM_SWITCH;
+    ids[0] = SM_SEARCH;
+    ids[1] = SM_SWITCH;
     if (paper)
-        return 1;
-    ids[1] = SM_ADVICE;
-    ids[2] = SM_SHOWREAD;
-    return 3;
+        return 2;
+    ids[2] = SM_ADVICE;
+    ids[3] = SM_SHOWREAD;
+    return 4;
 }
 
 const char *shelf_menu_label(int id, int paper)
 {
     switch (id) {
+    case SM_SEARCH: return "Cerca un libro";
     case SM_SWITCH: return paper ? "Passa alla libreria digitale" : "Passa alla libreria cartacea";
     case SM_ADVICE: return "Consigliami dei libri";
     default: return "Mostra libri già letti";

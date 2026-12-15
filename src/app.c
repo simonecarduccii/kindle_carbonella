@@ -5504,7 +5504,7 @@ static int advice_screen(App *a)
     }
 }
 
-/* The Libreria menu (Menu with the focus on the title): switch between the digital and the paper library, "Consigliami dei libri", the
+/* The Libreria menu (Menu with the focus on the title): "Cerca un libro", switch between the digital and the paper library, "Consigliami dei libri", the
  * tick "Mostra libri già letti". Returns 0 nothing, 1 the page must be laid out again, 2 a book was chosen (g_selected), 3 leave Brace. */
 static int shelf_menu(App *a)
 {
@@ -5523,6 +5523,13 @@ static int shelf_menu(App *a)
         if (r < 0)
             return ret;
         switch (ids[r]) {
+        case SM_SEARCH: { /* same as the keyboard key: a book chosen opens, cancel goes back to the Libreria */
+            LibEntry *e = book_search(a);
+            if (!e)
+                return 1;
+            g_selected = e;
+            return 2;
+        }
         case SM_SWITCH:
             g_sect = !g_sect;
             g_shelf_page = 0;

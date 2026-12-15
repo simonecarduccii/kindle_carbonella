@@ -1,4 +1,4 @@
-/* Test host del menu della Libreria (3 voci: libreria cartacea, Consigliami dei libri, spunta "Mostra libri già letti"),
+/* Test host del menu della Libreria (4 voci: Cerca un libro, libreria cartacea, Consigliami dei libri, spunta "Mostra libri già letti"),
  * del filtro dei libri già letti (cambia il totale e le pagine) e della preferenza (salvata in preferenze.conf e riletta). */
 #include "carbonella.h"
 
@@ -21,13 +21,14 @@ int main(void)
 {
     /* menu della Libreria digitale: tre voci, in quest'ordine */
     int ids[8], n = shelf_menu_ids(0, ids);
-    CHECK(n == 3 && ids[0] == SM_SWITCH && ids[1] == SM_ADVICE && ids[2] == SM_SHOWREAD, "libreria digitale: %d voci", n);
+    CHECK(n == 4 && ids[0] == SM_SEARCH && ids[1] == SM_SWITCH && ids[2] == SM_ADVICE && ids[3] == SM_SHOWREAD, "libreria digitale: %d voci", n);
+    CHECK(!strcmp(shelf_menu_label(SM_SEARCH, 0), "Cerca un libro"), "voce 0: '%s'", shelf_menu_label(SM_SEARCH, 0));
     CHECK(!strcmp(shelf_menu_label(SM_SWITCH, 0), "Passa alla libreria cartacea"), "voce 1: '%s'", shelf_menu_label(SM_SWITCH, 0));
     CHECK(!strcmp(shelf_menu_label(SM_ADVICE, 0), "Consigliami dei libri"), "voce 2: '%s'", shelf_menu_label(SM_ADVICE, 0));
     CHECK(!strcmp(shelf_menu_label(SM_SHOWREAD, 0), "Mostra libri già letti"), "voce 3: '%s'", shelf_menu_label(SM_SHOWREAD, 0));
     /* dentro la cartacea: si torna alla digitale */
     n = shelf_menu_ids(1, ids);
-    CHECK(n == 1 && ids[0] == SM_SWITCH && !strcmp(shelf_menu_label(SM_SWITCH, 1), "Passa alla libreria digitale"), "cartacea: %d voci, '%s'", n, shelf_menu_label(SM_SWITCH, 1));
+    CHECK(n == 2 && ids[0] == SM_SEARCH && ids[1] == SM_SWITCH && !strcmp(shelf_menu_label(SM_SWITCH, 1), "Passa alla libreria digitale"), "cartacea: %d voci, '%s'", n, shelf_menu_label(SM_SWITCH, 1));
 
     /* il filtro: 25 libri, 10 già letti (finiti: storico o 100%) */
     enum { N = 25, READ = 10 };

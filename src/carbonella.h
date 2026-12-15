@@ -499,7 +499,7 @@ enum { R_PUT, R_NEWCOLL, R_ADDCOLL, R_UNDESK, R_FINISHED, R_ARCHIVE, R_RATING, R
 int home_menu_ids(int mode, int finished, int *ids);
 /* Menu della Libreria (il Menu col riquadro sul titolo, non il menu del libro): "Passa alla libreria cartacea" (dentro la cartacea:
  * "Passa alla libreria digitale"), "Consigliami dei libri", la spunta "Mostra libri già letti". Dentro la cartacea solo la prima. */
-enum { SM_SWITCH, SM_ADVICE, SM_SHOWREAD };
+enum { SM_SEARCH, SM_SWITCH, SM_ADVICE, SM_SHOWREAD };
 int shelf_menu_ids(int paper, int *ids);
 const char *shelf_menu_label(int id, int paper);
 int shelf_visible(int finished, int show_read); /* un libro finito (book_finished) compare nella Libreria digitale solo se la spunta è accesa */

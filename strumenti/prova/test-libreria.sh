@@ -13,5 +13,8 @@ grep -q 'a->show_read = settings_int(&a->cfg, PREF_SHOW_READ, 1)' src/app.c || {
 body layout_shelf | grep -q 'shelf_visible(' || { echo "FALLITO: layout_shelf non filtra i libri gia' letti"; fail=1; }
 grep -q 'shelf_tabs\|"Libri cartacei"\|"Libreria Kindle"' src/app.c && { echo "FALLITO: resta la linguetta della cartacea"; fail=1; }
 body shelf_run | grep -q 'shelf_menu(' || { echo "FALLITO: shelf_run non apre il menu della Libreria"; fail=1; }
+# la voce "Cerca un libro" e il tasto tastiera chiamano la stessa funzione
+body shelf_menu | grep -q 'book_search(' || { echo "FALLITO: il menu non chiama book_search"; fail=1; }
+[ "$(awk '/case K_KEYBOARD/{n=1} n&&/book_search\(/{c++;n=0} END{print c+0}' src/app.c)" -ge 1 ] || { echo "FALLITO: il tasto tastiera non chiama book_search"; fail=1; }
 [ $fail = 0 ] && echo "test-libreria.sh: ok"
 exit $fail

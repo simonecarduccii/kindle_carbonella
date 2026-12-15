@@ -4134,8 +4134,7 @@ static int home_menu(App *a, LibEntry *focus, LibEntry *rated, const char *folde
     int in_archive = folder && strcmp(folder, ARCHIVE_NAME) == 0;
     /* ids of the rows, in the order of the Figma panels "Pannello menu > Home" (Simone, 2026-11-17 v1.0.6)
      * and, since 2 Dec, "Libreria" 152:3524 and the Home with "Togli dalla scrivania" */
-    /* Brace, passo 1 (Simone, 10 Dec): two sections, fewer rows. "Consigli" is no longer here:
-     * it is the top section of the Libreria.
+    /* Brace, passo 1 (Simone, 10 Dec): two sections, fewer rows.
      *   Voto, scrivania, finito, raccolta, archivio (the book with the focus)
      *   [Ordina per,] Impostazioni
      * "Crea nuova raccolta" is the first choice inside "Aggiungi alla raccolta", "Obiettivo giornaliero"
@@ -4411,43 +4410,6 @@ static LibEntry *book_search(App *a)
     }
 }
 
-/* "Consigli" (Simone, 9 Dec 2026): the books dati/consigli.tsv suggests (title <TAB> author <TAB> reason),
- * written on the Mac by strumenti/consigli.py. Nothing is computed here, no network. They are the top
- * section of the Libreria (Simone, 15 Dec): only books already on the Kindle and not read. */
-#define ADV_MAX 5
-typedef struct {
-    char title[160], author[120], reason[240];
-    LibEntry *book;
-} Advice;
-
-static int advice_load(App *a, Advice *v)
-{
-    char path[1024];
-    snprintf(path, sizeof path, "%s/consigli.tsv", a->data);
-    char *data = read_file(path, NULL);
-    if (!data)
-        return 0;
-    int n = 0;
-    char *save = NULL;
-    for (char *line = strtok_r(data, "\n", &save); line && n < ADV_MAX; line = strtok_r(NULL, "\n", &save)) {
-        line[strcspn(line, "\r")] = 0;
-        char *f[3] = { line, NULL, NULL };
-        int nf = 1;
-        for (char *t = line; nf < 3 && (t = strchr(t, '\t')); nf++) {
-            *t++ = 0;
-            f[nf] = t;
-        }
-        if (line[0] == '#' || nf < 2 || !f[0][0])
-            continue;
-        snprintf(v[n].title, sizeof v[n].title, "%s", f[0]);
-        snprintf(v[n].author, sizeof v[n].author, "%s", f[1]);
-        snprintf(v[n].reason, sizeof v[n].reason, "%s", f[2] ? f[2] : "");
-        v[n].book = library_find_title(&a->lib, f[0], f[1]);
-        n++;
-    }
-    free(data);
-    return n;
-}
 
 /* Index of the book to focus: 'focus' if given, else the one being read, else the first book. */
 static int initial_sel(const Cell *cells, int n, const LibEntry *focus)
@@ -5207,21 +5169,6 @@ static void layout_shelf(App *a, SLayout *L)
     snprintf(cnt, sizeof cnt, nb == 1 ? "1 libro" : "%d libri", nb);
     sl_deco(L, 0, 48, "Libreria", cnt);
     shelf_tabs(L);
-    /* "Consigli": one row of up to 4 covers from dati/consigli.tsv, then the rest moves down */
-    Advice adv[ADV_MAX];
-    int na = advice_load(a, adv), nr = 0, off = 0;
-    for (int i = 0; i < na && nr < GRID_COLS; i++)
-        if (adv[i].book && !is_ghost(adv[i].book) && adv[i].book->percent < 100) {
-            if (nr == 0)
-                sl_deco(L, 2, 185, "Consigli", "");
-            char cap[48];
-            surname_display(adv[i].book->author, cap, sizeof cap);
-            sl_small(L, adv[i].book, nr++, 215, cap, 0);
-        }
-    if (nr) {
-        off = GRID_PITCH + 29;
-        sl_deco(L, 2, 185 + off - 33, "Tutti i libri", "");
-    }
     /* collections first (152:3853 → 153:3260), alphabetical, then the books */
     char (*names)[128] = xcalloc(65, 128);
     int nc = collections(a, names, 64);
@@ -5233,7 +5180,7 @@ static void layout_shelf(App *a, SLayout *L)
             folder_of(a, &a->lib.e[i], f, sizeof f);
             cnt += strcmp(f, names[c]) == 0;
         }
-        sl_small(L, NULL, c % GRID_COLS, 185 + off + (c / GRID_COLS) * GRID_PITCH, "", (c / GRID_COLS) == 0 && !off ? 0 : 185 + off + (c / GRID_COLS) * GRID_PITCH);
+        sl_small(L, NULL, c % GRID_COLS, 185 + (c / GRID_COLS) * GRID_PITCH, "", (c / GRID_COLS) == 0 ? 0 : 185 + (c / GRID_COLS) * GRID_PITCH);
         SItem *it = &L->it[L->n - 1];
         it->coll = 1;
         snprintf(it->big.name, sizeof it->big.name, "%s", names[c]);
@@ -5244,9 +5191,9 @@ static void layout_shelf(App *a, SLayout *L)
         int i = nc + j;
         char cap[48];
         surname_display(b[j]->author, cap, sizeof cap);
-        sl_small(L, b[j], i % GRID_COLS, 185 + off + (i / GRID_COLS) * GRID_PITCH, cap, (i / GRID_COLS) == 0 && !off ? 0 : 185 + off + (i / GRID_COLS) * GRID_PITCH);
+        sl_small(L, b[j], i % GRID_COLS, 185 + (i / GRID_COLS) * GRID_PITCH, cap, (i / GRID_COLS) == 0 ? 0 : 185 + (i / GRID_COLS) * GRID_PITCH);
     }
-    L->total = 185 + off + ((nb + nc + GRID_COLS - 1) / GRID_COLS) * GRID_PITCH + 16;
+    L->total = 185 + ((nb + nc + GRID_COLS - 1) / GRID_COLS) * GRID_PITCH + 16;
     free(b);
 }
 

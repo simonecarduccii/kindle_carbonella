@@ -115,6 +115,7 @@ test: build/test-menu-voto build/test-menu-toggle build/test-menu-stato build/te
 	./build/test-copertine-disegnate
 	./build/test-griglia
 	sh strumenti/prova/test-griglia.sh
+	sh strumenti/prova/test-consigli.sh
 	./build/test-autori
 	sh strumenti/prova/test-autori.sh
 	./build/test-barra

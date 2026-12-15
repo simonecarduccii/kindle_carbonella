@@ -5062,7 +5062,7 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
     *nbooks = shelf;
     /* the same cell of the Libreria (3 columns): the "Libreria" binder first, then the books chosen */
     for (int k = 0; k < nd + 1; k++) {
-        float y = G_Y0 + (k / DESK_COLS) * (GRID_CELL_H(DESK_COLS) + GRID_CAP + GRID_ROW_GAP);
+        float y = desk_cell_rect(k, (int)G_Y0).y; /* one cell for the binder and every book */
         sl_small_n(L, DESK_COLS, k ? d[k - 1] : NULL, k % DESK_COLS, y, "", 0);
         SItem *i = &L->it[L->n - 1];
         if (k == 0) {
@@ -5075,7 +5075,7 @@ static void layout_home(App *a, SLayout *L, int *nbooks)
     int rows = (nd + 1 + DESK_COLS - 1) / DESK_COLS;
     if (rows < 2)
         rows = 2; /* "Libri letti" stays at the bottom, the middle stays empty */
-    layout_read(a, L, G_Y0 + rows * (GRID_CELL_H(DESK_COLS) + GRID_CAP + GRID_ROW_GAP) + 12 + 7);
+    layout_read(a, L, desk_cell_rect(rows * DESK_COLS, (int)G_Y0).y + 12 + 7);
 }
 
 /* The two sections of the Libreria (Figma 152:3853, 154:4034, 154:4137): "Sezioni" row under the title. */
@@ -5218,10 +5218,14 @@ static void grid_book_draw(App *a, const LibEntry *e, int x, int y, int cols, in
         grid_caption(e->author, e->book_pages, sub == GRID_SUB_PERCENT ? e->percent : 0, l1, l2, l3, sizeof l1);
     if (l1[0])
         font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + gh + 6, 15), l1, GRID_INK_AUTHOR, gw + 8);
-    if (l2[0])
-        font_draw_text(c, FACE_SANS, 12, x, ui_baseline(FACE_SANS, 12, y + gh + 6 + 16, 15), l2, GRID_INK_PAGES, gw + 8);
-    if (l3[0]) /* the % read, on the right of the second line, same grey as the pages */
-        font_draw_text(c, FACE_SANS, 12, x + gw - font_text_width(FACE_SANS, 12, l3), ui_baseline(FACE_SANS, 12, y + gh + 6 + 16, 15), l3, GRID_INK_PAGES, 0);
+    { /* second line: pages at the left edge of the cell, the % read at the right edge, as far apart as the cell allows */
+        int pw = l3[0] ? font_text_width(FACE_SANS, 12, l3) : 0, px, nm, by = ui_baseline(FACE_SANS, 12, y + gh + 6 + 16, 15);
+        tile_caption_pos(gw, 0, pw, &px, &nm);
+        if (l2[0])
+            font_draw_text(c, FACE_SANS, 12, x, by, l2, GRID_INK_PAGES, nm + (pw ? 0 : 8));
+        if (l3[0])
+            font_draw_text(c, FACE_SANS, 12, x + px, by, l3, GRID_INK_PAGES, 0);
+    }
 }
 
 static void sl_draw_item(App *a, const SItem *it, int scroll, int focus)

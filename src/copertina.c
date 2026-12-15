@@ -164,6 +164,11 @@ void grid_caption_read(const char *author, long long t, int prec, char *l1, char
     read_date_str(t, prec, l2, n);
 }
 
+Rect desk_cell_rect(int k, int y0)
+{
+    return grid_cell_rect_n(DESK_COLS, k, y0);
+}
+
 void tile_caption_pos(int w, int namew, int countw, int *count_x, int *name_max)
 {
     (void)namew; /* the name is cut to the room left, never pushed under the number */

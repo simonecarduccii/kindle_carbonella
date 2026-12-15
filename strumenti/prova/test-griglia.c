@@ -115,6 +115,35 @@ int main(void)
         tile_caption_pos(122, 50, 0, &cx, &nm);
         CHECK(cx == 122 && nm == 122, "senza numero: il nome ha tutta la larghezza (%d)", nm);
     }
+    /* Scrivania: ogni tile (Libreria e libri, anche pochi) ha la stessa cella (stessa altezza, stessa area), 3 colonne, la copertina
+     * la riempie centrata e intera */
+    for (int n = 1; n <= DESK_MAX + 1; n++)
+        for (int k = 0; k < n; k++) {
+            Rect r = desk_cell_rect(k, 72), r0 = desk_cell_rect(0, 72), cv = cover_cell_rect_n(r.w, r.h, r.x, r.y);
+            CHECK(r.w == r0.w && r.h == r0.h && r.w * r.h == 168 * 224, "scrivania: tile %d di %d: %dx%d", k, n, r.w, r.h);
+            CHECK(r.x == 32 + (k % DESK_COLS) * (168 + GRID_GAP) && r.y == 72 + (k / DESK_COLS) * (224 + GRID_CAP + GRID_ROW_GAP), "scrivania: posizione %d", k);
+            CHECK(cv.x == r.x && cv.y == r.y && cv.w == r.w && cv.h == r.h, "scrivania: la copertina %d riempie la cella", k);
+        }
+    /* il resto della Scrivania: se la copertina ha un'altra proporzione resta intera e centrata nella stessa cella */
+    {
+        const int src[3][2] = { { 600, 800 }, { 500, 800 }, { 800, 600 } };
+        for (int i = 0; i < 3; i++) {
+            int w, h;
+            cover_fit(168, 224, src[i][0], src[i][1], &w, &h);
+            CHECK(w <= 168 && h <= 224 && (w == 168 || h == 224), "proporzione %d: %dx%d mai tagliata", i, w, h);
+            CHECK(w * src[i][1] / 100 >= h * src[i][0] / 100 - src[i][1] / 50 && w * src[i][1] / 100 <= h * src[i][0] / 100 + src[i][1] / 50, "proporzione %d mantenuta", i);
+        }
+    }
+    /* sotto l'autore: pagine a sinistra (x 0), percentuale al bordo destro della cella; se manca una, l'altra resta al suo lato */
+    {
+        int px, nm;
+        tile_caption_pos(168, 70, 28, &px, &nm);
+        CHECK(px == 168 - 28 && nm == px - TILE_CAP_GAP, "pagine e %%: %% a %d, pagine fino a %d", px, nm);
+        tile_caption_pos(168, 0, 28, &px, &nm);
+        CHECK(px == 140, "solo percentuale: resta a destra (%d)", px);
+        tile_caption_pos(168, 70, 0, &px, &nm);
+        CHECK(px == 168 && nm == 168, "solo pagine: restano a sinistra, tutta la larghezza (%d)", nm);
+    }
     /* su e giù muovono la selezione tra le righe (stessa colonna); fuori dalla prima/ultima riga: -1 = cambia anno */
     CHECK(grid_row_move(12, 4, 5, -1) == 1 && grid_row_move(12, 4, 5, 1) == 9, "righe: %d %d", grid_row_move(12, 4, 5, -1), grid_row_move(12, 4, 5, 1));
     CHECK(grid_row_move(12, 4, 2, -1) == -1 && grid_row_move(12, 4, 11, 1) == -1, "bordi: su dalla prima riga e giù dall'ultima cambiano anno");

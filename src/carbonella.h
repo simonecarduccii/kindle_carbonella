@@ -251,6 +251,7 @@ void grid_caption_read(const char *author, long long t, int prec, char *l1, char
 /* Tile con un conteggio: il numero allineato al bordo interno destro (a *count_x), il nome a sinistra con al massimo
  * *name_max px (almeno TILE_CAP_GAP px di spazio tra i due; senza numero, tutta la larghezza). */
 #define TILE_CAP_GAP 8
+Rect desk_cell_rect(int k, int y0); /* la cella k della Scrivania (3 colonne): la stessa per il tile Libreria e per ogni libro */
 void tile_caption_pos(int w, int namew, int countw, int *count_x, int *name_max);
 /* Pagine di una lista (Libri letti): quante, il passo del tasto di pagina (+1 avanti, -1 indietro, 0 altri tasti),
  * la pagina dopo il passo (senza uscire dai limiti), e l'indicatore "1/3" (vuoto se la pagina è una sola). */

@@ -39,5 +39,8 @@ sd=$(awk '/^static void sl_draw_item\(/{n=1} n&&/^}/{exit} n' $f)
 echo "$sd" | grep -q 'folder_binders_sized(a, x, yy, gw, gh)' || { echo "FALLITO: il tile Libreria non riempie la cella (come le copertine)"; fail=1; }
 echo "$sd" | grep -q 'tile_caption_pos(' || { echo "FALLITO: il tile con conteggio non usa tile_caption_pos"; fail=1; }
 echo "$sd" | awk '/it->coll == 2/{a=1} /it->coll == 3/{a=0} /else if \(it->coll\)/{b=1} b' | grep -q 'focus' || { echo "FALLITO: il tile Libreria selezionato non ha il riquadro"; fail=1; }
+echo "$home" | grep -q 'desk_cell_rect(' || { echo "FALLITO: layout_home non usa desk_cell_rect"; fail=1; }
+gb=$(awk '/^static void grid_book_draw\(.*\)$/{n++} n==1&&/^}/{exit} n==1' $f)
+echo "$gb" | grep -q 'tile_caption_pos(' || { echo "FALLITO: pagine a sinistra e % a destra senza tile_caption_pos"; fail=1; }
 [ $fail = 0 ] && echo "test-griglia.sh: ok"
 exit $fail

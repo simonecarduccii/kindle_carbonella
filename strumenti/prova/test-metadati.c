@@ -79,6 +79,17 @@ int main(void)
     assert(baks == 1 && tmps == 0);
     assert(lines(bak) == 3); /* the copy is the file as it was at the first write that found it: 2 comments + 1 line */
 
+    /* same list, no rescan: correction shows at once, restore brings the EPUB's back, failure changes nothing */
+    fresh(&lib, e);
+    metadata_apply(&lib, dir);
+    assert(library_metadata_set(&lib, dir, "/libri/a.epub", "Subito", "Altro Autore") == 0);
+    assert(!strcmp(e[0].title, "Subito") && !strcmp(e[0].author, "Altro Autore") && e[0].edited);
+    assert(!strcmp(e[0].epub_title, "Titolo Epub") && !strcmp(e[1].title, "Libro B"));
+    assert(library_metadata_set(&lib, dir, "/libri/a.epub", "", "") == 0);
+    assert(!strcmp(e[0].title, "Titolo Epub") && !strcmp(e[0].author, "Autore Epub") && !e[0].edited);
+    assert(library_metadata_set(&lib, dir, "/libri/a.epub", "Prima", "Autore Due") == 0);
+    assert(library_metadata_set(&lib, "/nonexistent/dir", "/libri/a.epub", "Mai", "Mai") == -1);
+    assert(!strcmp(e[0].title, "Prima") && !strcmp(e[0].author, "Autore Due") && e[0].edited);
     assert(metadata_set("/nonexistent/dir", "/libri/a.epub", "x", "y") == -1);
     snprintf(f, sizeof f, "rm -rf %s", dir);
     system(f);

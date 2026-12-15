@@ -476,8 +476,12 @@ void metadata_apply(Library *lib, const char *data_dir)
     char path[1024];
     for (int i = 0; i < lib->n; i++) {
         LibEntry *e = &lib->e[i];
-        free(e->epub_title);
-        free(e->epub_author);
+        if (e->epub_title) { /* second run on the same list: start again from the EPUB's own values */
+            free(e->title);
+            free(e->author);
+            e->title = e->epub_title;
+            e->author = e->epub_author;
+        }
         e->epub_title = xstrdup(e->title);
         e->epub_author = xstrdup(e->author);
     }
@@ -552,6 +556,16 @@ int metadata_set(const char *data_dir, const char *bpath, const char *title, con
     int rc = write_file_atomic(path, buf, n);
     free(buf);
     return rc == 0 ? 0 : -1;
+}
+
+/* metadata_set + on success the list in memory takes the new title/author at once (no rescan). On failure the
+ * file and the list stay as they were. */
+int library_metadata_set(Library *lib, const char *data_dir, const char *bpath, const char *title, const char *author)
+{
+    int rc = metadata_set(data_dir, bpath, title, author);
+    if (rc == 0)
+        metadata_apply(lib, data_dir);
+    return rc;
 }
 
 /* "Pagine del cartaceo" typed by hand: rewrites the book's line in dati/pagine_carta.tsv (or adds

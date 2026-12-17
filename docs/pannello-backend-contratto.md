@@ -183,6 +183,10 @@ solo se risponde, `ssh root@192.168.15.244 'df -k /mnt/us'` per lo spazio libero
 `ultimo_backup` viene dal nome della cartella più recente `~/backup-kindle/carbonella-AAAAMMGG-HHMM/` che contiene `carbonella/`.
 `backup.ultimo`, dopo un Backup ora, vale `{"esito": "riuscito"|"fallito", "cartella", "messaggio", "finito_il"}`.
 
+### `POST /api/stelle`, `/api/raccolte`, `/api/in-evidenza`
+
+Scritture legacy **locali**: toccano solo `voti.tsv`, `raccolte.tsv`, `in_evidenza.tsv` in `CARBONELLA_DATI` sul Mac (prima un backup datato dei dati, poi scrittura atomica) e **mai il Kindle**: il percorso è `self.cfg.dati / nome_file` (`server.py:509-513`), `server.py` non contiene chiamate `ssh`/`scp` e `strumenti/scrittura_sicura.py` non lancia processi. Stesse regole di `backup-ora`: `CARBONELLA_SCRITTURE=1` e token.
+
 ### `POST /api/backup-ora`
 
 Solo con `CARBONELLA_SCRITTURE=1` (altrimenti `405`) e header `X-Carbonella-Token` uguale a `CARBONELLA_TOKEN` (altrimenti `403`).
@@ -190,7 +194,7 @@ Kindle non raggiungibile col ping: `409 kindle_non_collegato`. Backup già in co
 Altrimenti risponde subito `202 {"ok": true, "stato": "in_corso", "cartella": "carbonella-AAAAMMGG-HHMM"}` e in un thread esegue
 `ssh root@192.168.15.244 'tar -C /mnt/us -cf - carbonella' | tar -x -C ~/backup-kindle/.in-corso-carbonella-AAAAMMGG-HHMM`;
 se riesce rinomina la cartella in `carbonella-AAAAMMGG-HHMM` (così i dati letti non sono mai un backup a metà).
-Non cancella nulla: se fallisce, la cartella `.in-corso-…` resta com'è e l'errore compare in `GET /api/kindle`. `GET` su questa rotta: `405`.
+Legge il Kindle senza mai scriverci: gli unici comandi SSH sono `df -k /mnt/us` e `tar -C /mnt/us -cf - carbonella` (`strumenti/kindle.py:20-21`, `38`, `133`), entrambi di sola lettura; la scrittura avviene solo nella cartella di backup sul Mac. Non cancella nulla: se fallisce, la cartella `.in-corso-…` resta com'è e l'errore compare in `GET /api/kindle`. `GET` su questa rotta: `405`.
 
 ## Errori
 

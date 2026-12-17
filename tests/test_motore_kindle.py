@@ -334,6 +334,7 @@ class Http(Base):
         self.assertEqual(set(corpo[0]), {"id", "titolo", "autore", "file", "raccolta",
                                          "sul_kindle", "progresso", "voto_kindle"})
 
+    @unittest.skipUnless(server.SCRITTURE_V1, "scritture escluse dalla v1.0 (SCRITTURE_V1=False)")
     def test_scrivania_400_e_200(self):
         st, corpo = self.req("/api/kindle/scrivania", "POST", {"ids": self.ids(4)})
         self.assertEqual(st, 400)
@@ -341,6 +342,7 @@ class Http(Base):
         st, _ = self.req("/api/kindle/scrivania", "POST", {"ids": self.ids()})
         self.assertEqual(st, 200)
 
+    @unittest.skipUnless(server.SCRITTURE_V1, "scritture escluse dalla v1.0 (SCRITTURE_V1=False)")
     def test_raccolte(self):
         st, _ = self.req("/api/kindle/raccolte", "POST", {"azione": "crea", "nome": "Filosofia"})
         self.assertEqual(st, 200)
@@ -348,6 +350,7 @@ class Http(Base):
         self.assertEqual(st, 400)
         self.assertEqual(corpo["errore"], "azione_non_valida")
 
+    @unittest.skipUnless(server.SCRITTURE_V1, "scritture escluse dalla v1.0 (SCRITTURE_V1=False)")
     def test_sync_202_poi_409_poi_stato(self):
         self.req("/api/kindle/scrivania", "POST", {"ids": self.ids()})
         self.attesa.clear()
@@ -368,10 +371,18 @@ class Http(Base):
         self.assertIn("riepilogo", corpo)
         self.assertEqual(self.req("/api/kindle/sync/000000000000")[0], 404)
 
+    @unittest.skipUnless(server.SCRITTURE_V1, "scritture escluse dalla v1.0 (SCRITTURE_V1=False)")
     def test_post_senza_token_403(self):
         for rotta in ("/api/kindle/sync", "/api/kindle/scrivania", "/api/kindle/raccolte"):
             with self.subTest(rotta=rotta):
                 self.assertEqual(self.req(rotta, "POST", token=None)[0], 403)
+        self.assertEqual(self.dev.chiamate, [])
+
+    def test_scritture_v1_sempre_405(self):
+        # flag e token validi, ma in v1.0 le scritture del motore restano spente
+        for rotta in ("/api/kindle/sync", "/api/kindle/scrivania", "/api/kindle/raccolte"):
+            with self.subTest(rotta=rotta):
+                self.assertEqual(self.req(rotta, "POST", {"ids": []})[0], 405)
         self.assertEqual(self.dev.chiamate, [])
 
     def test_post_senza_flag_405(self):

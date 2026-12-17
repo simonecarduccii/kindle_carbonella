@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -38,11 +39,14 @@ class Base(unittest.TestCase):
         t = Path(self._tmp.name)
         self.t = t
         self.cfg = server.Config(dati=t / "dati", backup=t / "backup", libri=t / "libri", static=t / "static")
+        self.ping = mock.patch.object(server.kindle, "kindle_collegato", return_value=False)
+        self.ping.start()  # mai il ping vero nei test
         self.srv = server.crea_server(self.cfg, 0)
         self.porta = self.srv.server_address[1]
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
     def tearDown(self):
+        self.ping.stop()
         self.srv.shutdown()
         self.srv.server_close()
         self._tmp.cleanup()
@@ -154,10 +158,25 @@ class TestApi(Base):
         st, j = self.get("/api/stato")
         self.assertEqual(st, 200)
         self.assertFalse(j["kindle"]["raggiungibile"])
-        self.assertIn("mai il Kindle", j["kindle"]["motivo"])
+        self.assertIn("non risponde", j["kindle"]["motivo"])
         self.assertEqual(j["dati"]["fonte"], "assente")
         self.assertIsNone(j["dati"]["aggiornati_il"])
         self.assertTrue(j["avvisi"])
+
+    def test_stato_kindle_raggiungibile(self):
+        self.ping.stop()
+        with mock.patch.object(server.kindle, "kindle_collegato", return_value=True):
+            _, j = self.get("/api/stato")
+        self.ping.start()
+        self.assertTrue(j["kindle"]["raggiungibile"])
+        self.assertIsNone(j["kindle"]["motivo"])
+
+    def test_raccolte_vuote_elencate(self):
+        self.dati_finti()
+        scrivi(self.t / "dati", "elenco_raccolte.tsv", "Filosofia\nVuota\n")
+        _, j = self.get("/api/libreria")
+        self.assertEqual(j["raccolte"], [{"nome": "Filosofia", "libri": 1}, {"nome": "Vuota", "libri": 0}])
+        self.assertNotIn("File mancante: elenco_raccolte.tsv", j["avvisi"])
 
     def test_stato_con_dati(self):
         self.dati_finti()

@@ -10,6 +10,8 @@ test in `tests/test_motore_kindle.py`.
 
 - Stesso server del pannello: `127.0.0.1`, porta `CARBONELLA_PORT` (default 8770), controllo `Host`.
 - Le `GET` sono di sola lettura. `GET /api/kindle/stato` fa solo un ping al Kindle.
+- **v1.0:** `POST` su `sync`, `scrivania` e `raccolte` rispondono sempre `405`, anche con flag e token
+  (`SCRITTURE_V1 = False` in `server.py`; si riaccende in v1.1). Quanto segue vale solo con `SCRITTURE_V1 = True`.
 - Ogni `POST` richiede `CARBONELLA_SCRITTURE=1` (altrimenti `405`) e l'header
   `X-Carbonella-Token` uguale a `CARBONELLA_TOKEN` (altrimenti `403`).
 - Errori: JSON `{"errore": "<codice>", "messaggio": "<testo>"}`.

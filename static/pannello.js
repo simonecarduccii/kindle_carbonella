@@ -369,7 +369,7 @@
   function mostraKindle(k) {
     var pil = document.getElementById("kindle-home-pillola");
     var bottone = document.getElementById("kindle-home-backup");
-    pil.textContent = k.collegato ? "Kindle collegato" : "Kindle non collegato";
+    pil.textContent = k.collegato ? "Connessione stabilita" : "Kindle non collegato";
     pil.className = "pillola" + (k.collegato ? " ok" : " avviso");
     var dettagli = [];
     if (k.collegato) dettagli.push(spazio(k.spazio_libero_byte));

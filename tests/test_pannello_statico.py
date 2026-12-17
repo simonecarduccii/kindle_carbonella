@@ -36,7 +36,7 @@ class PannelloStatico(unittest.TestCase):
             self.assertIn('id="%s"' % id_, html)
         self.assertIn(">Backup ora</button>", html)
         js = (STATIC / "pannello.js").read_text(encoding="utf-8")
-        for testo in ("Kindle collegato", "Kindle non collegato", "Collega il Kindle per fare il backup.", "ultimo backup il"):
+        for testo in ("Connessione stabilita", "Kindle non collegato", "Collega il Kindle per fare il backup.", "ultimo backup il"):
             self.assertIn(testo, js)
 
     def test_cartella_assente_distinta_dal_vuoto(self):

@@ -132,11 +132,11 @@ class StatoKindle(Base):
         self.assertIsNone(corpo["ultimo_backup"])
         self.assertEqual([c[0] for c in self.finto.comandi], ["ping"])
 
-    def test_stato_non_cambia(self):
+    def test_stato_usa_solo_ping(self):
         stato, corpo = self.req("/api/stato")
         self.assertEqual(stato, 200)
-        self.assertFalse(corpo["kindle"]["raggiungibile"])
-        self.assertEqual(self.finto.comandi, [])
+        self.assertTrue(corpo["kindle"]["raggiungibile"])
+        self.assertEqual([c[0] for c in self.finto.comandi], ["ping"])
 
 
 class FintoPopen:

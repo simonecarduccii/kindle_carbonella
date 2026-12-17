@@ -47,21 +47,20 @@ Formati TSV (da `src/library.c`; righe che iniziano con `#` ignorate, righe malf
 
 **Raccolte:** sono le sotto-cartelle di `/mnt/us/documents/` nel percorso del libro
 (`/mnt/us/documents/Filosofia/x.epub` → raccolta `Filosofia`); libro nella radice → `raccolta: null`.
-Le raccolte vuote create sul Kindle (marcatore `.carbonella-raccolta`) non sono nei TSV e quindi non compaiono.
+Le raccolte vuote note al motore (`elenco_raccolte.tsv`, un nome per riga, file facoltativo) compaiono in `raccolte` con `libri: 0`.
 
 ## Endpoint
 
 ### `GET /api/stato`
 
-Stato del servizio e dei dati. **Non contatta il Kindle**: `kindle.raggiungibile` è sempre `false`,
-`kindle.motivo` lo spiega, e l'età dei dati si legge dagli ultimi file/backup.
+Stato del servizio e dei dati. Contatta il Kindle solo con un ping (sola lettura, mai SSH): `kindle.raggiungibile` è `true` se risponde; altrimenti è `false` e `kindle.motivo` lo spiega (`null` se raggiungibile), e l'età dei dati si legge dagli ultimi file/backup.
 
 ```json
 {
   "servizio": {"nome": "carbonella-pannello", "versione": "0.1", "sola_lettura": true, "ora": "2026-12-09T14:30:00+01:00"},
   "kindle": {
     "raggiungibile": false,
-    "motivo": "Il servizio non chiama mai il Kindle: mostra gli ultimi dati salvati sul Mac.",
+    "motivo": "Il Kindle non risponde al ping: il pannello mostra gli ultimi dati salvati sul Mac.",
     "ultimo_backup": "2026-12-09T12:41:00+01:00"
   },
   "dati": {

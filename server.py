@@ -31,7 +31,10 @@ VERSIONE = "0.1"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("CARBONELLA_PORT", "8770"))
 DOCS_PREFIX = "/mnt/us/documents/"
-MOTIVO_KINDLE = "Il servizio non chiama mai il Kindle: mostra gli ultimi dati salvati sul Mac."
+MOTIVO_KINDLE = "Il Kindle non risponde al ping: il pannello mostra gli ultimi dati salvati sul Mac."
+# v1.0: sync, scrivania e raccolte del motore restano spenti (405) anche con CARBONELLA_SCRITTURE e token.
+# Da mettere a True solo in v1.1.
+SCRITTURE_V1 = False
 
 
 @dataclass
@@ -94,7 +97,7 @@ class Fonti:
         self.usati = {}  # nome -> ("dati"|"backup", mtime)
         self._backup_dati, self.backup_mtime = ultimo_backup(cfg)
 
-    def righe(self, nome):
+    def righe(self, nome, opzionale=False):
         for origine, cartella in (("dati", self.cfg.dati), ("backup", self._backup_dati)):
             if cartella is None:
                 continue
@@ -111,7 +114,8 @@ class Fonti:
                     continue
                 out.append(riga.split("\t"))
             return out
-        self.avvisi.append(f"File mancante: {nome}")
+        if not opzionale:
+            self.avvisi.append(f"File mancante: {nome}")
         return []
 
     @property
@@ -184,6 +188,9 @@ def calcola_libreria(f):
     for b in libri:
         if b["raccolta"]:
             conta[b["raccolta"]] = conta.get(b["raccolta"], 0) + 1
+    for r in f.righe("elenco_raccolte.tsv", opzionale=True):  # raccolte note al motore, anche vuote
+        if r[0].strip():
+            conta.setdefault(r[0].strip(), 0)
     raccolte = [{"nome": n, "libri": c} for n, c in sorted(conta.items())]
     return libri, raccolte
 
@@ -277,10 +284,11 @@ def risposta_stato(cfg):
     libri, _ = calcola_libreria(f)
     letti, _ = calcola_letti(f)
     _, nuovi, av_nuovi = elenca_nuovi(cfg)
+    raggiungibile = kindle.kindle_collegato()  # solo ping
     return {
         "servizio": {"nome": "carbonella-pannello", "versione": VERSIONE, "sola_lettura": True,
                      "ora": iso(datetime.now().timestamp())},
-        "kindle": {"raggiungibile": False, "motivo": MOTIVO_KINDLE,
+        "kindle": {"raggiungibile": raggiungibile, "motivo": None if raggiungibile else MOTIVO_KINDLE,
                    "ultimo_backup": iso(f.backup_mtime) if f.backup_mtime else None},
         "dati": {"fonte": f.fonte, "aggiornati_il": f.aggiornati_il,
                  "libri_in_libreria": len(libri), "libri_letti": len(letti),
@@ -467,6 +475,8 @@ class Handler(BaseHTTPRequestHandler):
                                 *ROTTE_MOTORE_POST):
             return self._non_ammesso()
         if os.environ.get("CARBONELLA_SCRITTURE") != "1":
+            return self._non_ammesso()
+        if percorso_api in ROTTE_MOTORE_POST and not SCRITTURE_V1:
             return self._non_ammesso()
         token = os.environ.get("CARBONELLA_TOKEN", "")
         if not token or not hmac.compare_digest(self.headers.get("X-Carbonella-Token", ""), token):
